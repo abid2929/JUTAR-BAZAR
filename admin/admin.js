@@ -242,9 +242,21 @@ function donut(parts) {
 }
 
 /* ---------- orders ---------- */
+// v2.7.7 (owner Nov 29): a date line for each day (Dhaka time, new day at 12 AM) with the order count
+const dKey = t => new Date(t * 1000).toLocaleDateString("en-CA", { timeZone: "Asia/Dhaka" });
+function dayRow(list, k, cols) {
+  const key = dKey(list[k].t); if (k && dKey(list[k - 1].t) === key) return "";
+  const bn = typeof PV_LANG === "undefined" || PV_LANG === "bn", now = Date.now() / 1000;
+  const n = list.filter(o => dKey(o.t) === key).length;
+  const lab = key === dKey(now) ? (bn ? "আজকের অর্ডার" : "Today's orders") : key === dKey(now - 86400) ? (bn ? "গতকাল" : "Yesterday")
+    : new Date(list[k].t * 1000).toLocaleDateString(bn ? "bn-BD" : "en-GB", { timeZone: "Asia/Dhaka", weekday: "long", day: "numeric", month: "long", year: "numeric" });
+  const cnt = bn ? n.toLocaleString("bn-BD") + "টি অর্ডার" : n + (n === 1 ? " order" : " orders");
+  return `<tr class="dayrow${key === dKey(now) ? " today" : ""}"><td colspan="${cols}"><span class="dr-l">${esc(lab)}</span><span class="dr-c">${cnt}</span></td></tr>`;
+}
 function orderTable(list, opts = {}) {
   if (!list.length) return '<div class="empty">No orders here yet.</div>';
-  return `<div class="tw"><table class="tbl"><thead><tr>${opts.sel ? "<th></th>" : ""}<th>Order no</th><th>Customer</th><th>Delivery address</th><th>Amount & payment</th><th>Status</th><th>Order date</th><th>Action</th></tr></thead><tbody>${list.map(o => `<tr>
+  list = [...list].sort((a, b) => b.t - a.t);
+  return `<div class="tw"><table class="tbl"><thead><tr>${opts.sel ? "<th></th>" : ""}<th>Order no</th><th>Customer</th><th>Delivery address</th><th>Amount & payment</th><th>Status</th><th>Order date</th><th>Action</th></tr></thead><tbody>${list.map((o, k) => dayRow(list, k, opts.sel ? 8 : 7) + `<tr>
    ${opts.sel ? `<td><input type="checkbox" class="osel" value="${esc(o.no)}" style="width:16px;height:16px"></td>` : ""}
    <td><a class="on-no" href="#orders/${esc(o.no)}" style="text-decoration:none">${esc(o.no)}</a>${o.src && o.src !== "website" ? `<br><span class="tag">${esc(o.src)}</span>` : ""}</td>
    <td><b>${esc(o.name)}</b><br><span class="mu sm">${ic("phone", "width:12px;height:12px")} ${esc(o.phone)}</span></td>
@@ -272,7 +284,7 @@ function viewOrder(no) {
   modal(`<div class="mh"><h3>Order ${esc(o.no)} ${statusPill(o.status)}</h3><button class="ic" onclick="closeModal()">✕</button></div><div class="mb">
    <div class="grid g2" style="gap:18px"><div class="kv"><span>Customer</span><b>${esc(o.name)}</b><span>Phone</span><span style="color:var(--ink)">${esc(o.phone)} · <a href="tel:${esc(o.phone)}">Call</a> · <a target="_blank" rel="noopener" href="https://wa.me/88${esc(o.phone)}">WhatsApp</a></span><span>Address</span><span style="color:var(--ink)">${esc(o.address)} (${o.area === "out" ? "Outside Dhaka" : "Inside Dhaka"})</span><span>Note</span><span style="color:var(--ink)">${esc(o.note || "—")}</span></div>
    <div class="kv"><span>Date</span><span style="color:var(--ink)">${dt(o.t)}</span><span>Payment</span><span style="color:var(--ink)">${o.pay === "cod" ? "Cash on delivery" : esc(o.pay)}${o.trx ? " · TrxID " + esc(o.trx) : ""}</span><span>Source</span><span style="color:var(--ink)">${esc(o.src || "website")}</span>${o.courier ? `<span>Courier</span><span style="color:var(--ink)">Steadfast · ${esc(o.courier.code)} · ${esc(o.courier.st)}</span>` : ""}</div></div>
-   <table class="tbl" style="margin:16px 0;border:1px solid var(--line);border-radius:12px"><thead><tr><th>Product</th><th>Qty</th><th>Price</th><th>Total</th></tr></thead><tbody>${o.items.map(i => `<tr><td>${esc(i.n)}${i.v ? ` <span class="tag">${esc(i.v)}</span>` : ""}</td><td>${i.q}</td><td>${tk(i.p)}</td><td>${tk(i.q * i.p)}</td></tr>`).join("")}
+   <table class="tbl" style="margin:16px 0;border:1px solid var(--line);border-radius:12px"><thead><tr><th>Product</th><th>Qty</th><th>Price</th><th>Total</th></tr></thead><tbody>${o.items.map(i => `<tr><td><div class="oit">${i.i ? `<a href="${esc(imgSrc(i.i))}" target="_blank" rel="noopener" class="oit-ph"><img src="${esc(imgSrc(i.i))}" alt="" loading="lazy"></a>` : `<span class="oit-ph oit-no">${ic("box")}</span>`}<span>${esc(i.n)}${i.v ? ` <span class="tag">${esc(i.v)}</span>` : ""}</span></div></td><td>${i.q}</td><td>${tk(i.p)}</td><td>${tk(i.q * i.p)}</td></tr>`).join("")}
    <tr><td colspan="3" style="text-align:right">Subtotal</td><td>${tk(o.sub)}</td></tr><tr><td colspan="3" style="text-align:right">Delivery</td><td>${tk(o.ship)}</td></tr><tr><td colspan="3" style="text-align:right"><b>Total</b></td><td><b>${tk(o.total)}</b></td></tr></tbody></table>
    <div class="row r3"><div class="fld"><label>Order status</label><select id="ost">${Object.keys(STATUS).map(s => `<option value="${s}" ${s === o.status ? "selected" : ""}>${STATUS[s]}</option>`).join("")}</select></div>
    <div class="fld"><label>Payment received</label><div style="padding-top:6px">${sw("paid", o.paid, 'id="opaid"')}</div></div><div class="fld"><label>Internal note</label><input id="onote" value="${esc(o.admin_note || "")}" placeholder="Only admins see this"></div></div>
@@ -293,7 +305,7 @@ function invoice(no) {
   w.document.write(`<!doctype html><html><head><meta charset="utf-8"><title>Invoice ${esc(o.no)}</title><style>body{font:14px/1.5 Arial,sans-serif;color:#222;max-width:760px;margin:30px auto;padding:0 20px}.h{display:flex;justify-content:space-between;align-items:center;border-bottom:3px solid #b10f17;padding-bottom:14px}.h img{width:64px}h1{margin:0;color:#b10f17}table{width:100%;border-collapse:collapse;margin:18px 0}th,td{border-bottom:1px solid #ddd;padding:8px;text-align:left}th{background:#fdf0f0}.r{text-align:right}.t{font-size:18px;font-weight:700}.g{display:flex;justify-content:space-between;gap:20px;margin-top:16px}.foot{margin-top:30px;color:#777;font-size:12px;text-align:center}</style></head><body>
    <div class="h"><div style="display:flex;gap:12px;align-items:center"><img src="${location.origin + location.pathname.replace(/admin\/.*$/, "")}assets/img/favicon-192.png" alt="" style="border-radius:12px"><div><h1>${esc(s.name || "JUTAR BAZAR BD")}</h1><div>${esc(s.tagline || "")}</div><div>${esc(s.phone || "")} ${s.email ? "· " + esc(s.email) : ""}</div><div>${esc(s.address || "")}</div></div></div><div class="r"><div class="t">INVOICE</div><div>${esc(o.no)}</div><div>${dt(o.t)}</div></div></div>
    <div class="g"><div><b>Bill to</b><br>${esc(o.name)}<br>${esc(o.phone)}<br>${esc(o.address)}</div><div class="r"><b>Payment</b><br>${o.pay === "cod" ? "Cash on delivery" : esc(o.pay)}${o.paid ? " (Paid)" : ""}<br><b>Status</b><br>${STATUS[o.status]}</div></div>
-   <table><thead><tr><th>#</th><th>Product</th><th>Qty</th><th class="r">Price</th><th class="r">Total</th></tr></thead><tbody>${o.items.map((i, k) => `<tr><td>${k + 1}</td><td>${esc(i.n)}${i.v ? " (" + esc(i.v) + ")" : ""}</td><td>${i.q}</td><td class="r">${tk(i.p)}</td><td class="r">${tk(i.p * i.q)}</td></tr>`).join("")}</tbody></table>
+   <table><thead><tr><th>#</th><th>Product</th><th>Qty</th><th class="r">Price</th><th class="r">Total</th></tr></thead><tbody>${o.items.map((i, k) => `<tr><td>${k + 1}</td><td><div style="display:flex;align-items:center;gap:10px">${i.i ? `<img src="${esc(new URL(imgSrc(i.i), location.href).href)}" alt="" style="width:54px;height:54px;object-fit:cover;border-radius:8px;border:1px solid #ddd">` : ""}<span>${esc(i.n)}${i.v ? " (" + esc(i.v) + ")" : ""}</span></div></td><td>${i.q}</td><td class="r">${tk(i.p)}</td><td class="r">${tk(i.p * i.q)}</td></tr>`).join("")}</tbody></table>
    <table style="width:300px;margin-left:auto"><tr><td>Subtotal</td><td class="r">${tk(o.sub)}</td></tr><tr><td>Delivery</td><td class="r">${tk(o.ship)}</td></tr><tr><td class="t">Total</td><td class="r t">${tk(o.total)}</td></tr></table>
    <div class="foot">Thank you for shopping with ${esc(s.name || "JUTAR BAZAR BD")}! ${esc(s.tagline || "")}</div><script>onload=()=>setTimeout(()=>print(),300)<\/script></body></html>`);
   w.document.close();

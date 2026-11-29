@@ -1350,3 +1350,8 @@ html:not(.lang-bn) .sec-head h2 small{letter-spacing:.14em;text-transform:upperc
 .gt i{background:#141414;color:#fff}
 .gt::after{background:radial-gradient(ellipse,rgba(0,0,0,.18),transparent 70%)}
 .gt img{filter:drop-shadow(0 14px 14px rgba(0,0,0,.2))}
+/* v2.7.7 footer credit: two lines on every screen (owner standard, Kazi footer style) */
+.ftr-bot .sig{row-gap:6px!important;column-gap:16px!important;padding-bottom:4px}
+.ftr-bot .sig>span:first-child{flex-basis:100%;font-size:11.5px;color:#8d867f;letter-spacing:.02em}
+.ftr-bot .sig a{font-size:12.5px;font-weight:700}
+@media(max-width:899px){.ftr-bot{padding-bottom:calc(76px + env(safe-area-inset-bottom))!important}}
