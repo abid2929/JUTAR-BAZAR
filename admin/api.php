@@ -112,16 +112,17 @@ function get_categories(): array {
 // v2.7.7 (owner Nov 29): photo of the ordered shoe, the colour's photo when the gallery is colour-tagged
 function order_item_img(int $id, string $color): string {
   static $P = null;
-  if ($P === null) { $P = []; foreach (db()->query('SELECT id,images,gal_colors FROM products') as $r) $P[(int)$r['id']] = $r; }
+  if ($P === null) { $P = []; foreach (db()->query('SELECT id,slug,images,gal_colors FROM products') as $r) $P[(int)$r['id']] = $r; }
   if (!isset($P[$id])) return '';
   $imgs = p_images($P[$id]); if (!$imgs) return '';
   $gc = json_decode((string)($P[$id]['gal_colors'] ?? '[]'), true) ?: []; $c = mb_strtolower(trim($color));
   if ($c !== '') foreach ($imgs as $k => $src) if (mb_strtolower(trim((string)($gc[$k] ?? ''))) === $c) return $src;
   return $imgs[0];
 }
+function order_item_slug(int $id): string { static $S = null; if ($S === null) $S = db()->query('SELECT id,slug FROM products')->fetchAll(PDO::FETCH_KEY_PAIR); return (string)($S[$id] ?? ''); }
 function order_json(array $r): array {
   $items = array_map(fn($i) => ['id' => 'j' . (int)($i['id'] ?? 0), 'n' => (string)($i['name'] ?? ''), 'q' => (int)($i['qty'] ?? 1), 'p' => (int)($i['price'] ?? 0),
-    'i' => order_item_img((int)($i['id'] ?? 0), (string)($i['color'] ?? '')),
+    'i' => order_item_img((int)($i['id'] ?? 0), (string)($i['color'] ?? '')), 's' => order_item_slug((int)($i['id'] ?? 0)),
     'v' => trim(implode(' · ', array_filter([($i['size'] ?? '') !== '' ? 'Size ' . $i['size'] : '', (string)($i['color'] ?? '')])))], json_decode((string)$r['items'], true) ?: []);
   $o = ['no' => $r['code'] ?: 'JB-' . (1000 + (int)$r['id']), 'id' => (int)$r['id'], 't' => strtotime((string)$r['created']) ?: time(), 'name' => (string)$r['name'], 'phone' => (string)$r['phone'], 'address' => (string)$r['address'],
     'area' => $r['area'] === 'out' ? 'out' : 'in', 'note' => (string)$r['note'], 'pay' => (string)($r['pay'] ?: 'cod'), 'trx' => (string)($r['trx'] ?? ''), 'paid' => (int)($r['paid'] ?? 0), 'items' => $items,

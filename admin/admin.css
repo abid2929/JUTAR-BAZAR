@@ -91,9 +91,9 @@ input:focus,select:focus,textarea:focus{border-color:var(--ac);box-shadow:0 0 0 
 .stat em b{display:inline;font-size:inherit;line-height:inherit}.stat em{display:block}.row{align-items:start}
 .tbl td:first-child a,.tbl td:first-child b{white-space:nowrap}
 
-.lang-btn{border:1.5px solid #e6dff0;background:#fff;border-radius:999px;padding:7px 13px;font:600 13px "Hind Siliguri",Poppins,sans-serif;cursor:pointer;color:#3a2a55;margin-left:auto}
+.lang-btn{border:1.5px solid #e6dff0;background:#fff;border-radius:999px;padding:7px 13px;font:600 13px "Noto Sans Bengali",Poppins,sans-serif;cursor:pointer;color:#3a2a55;margin-left:auto}
 .lang-btn+.ai-btn{margin-left:0}
-html[lang=bn] body{font-family:Poppins,"Hind Siliguri",sans-serif}
+html[lang=bn] body{font-family:Poppins,"Noto Sans Bengali","Hind Siliguri",sans-serif}
 html[lang=bn] button,html[lang=bn] input,html[lang=bn] select,html[lang=bn] textarea{font-family:inherit}
 
 /* ---- easy dashboard + phone tab bar ---- */
@@ -158,3 +158,15 @@ html[lang=bn] body{font-size:14.5px}html[lang=bn] .nv{font-size:14.5px}
 .sig .sg-i{width:15px;height:15px;border-radius:3px;display:grid;place-items:center;flex-shrink:0;color:#fff;font:700 9.5px/1 system-ui,sans-serif}
 .sig .sg-i svg{width:9px!important;height:9px!important}
 .sig .sg-li{background:#0a66c2}.sig .sg-bx{background:linear-gradient(135deg,#ff8a3d,#f04e23)}
+/* v2.7.8 (owner Nov 29): Bangla looked broken in small bold badges. Bangla-first font, a bit bigger, normal weight, room for vowel signs */
+.dr-l,.dr-c{font-family:"Noto Sans Bengali",Poppins,sans-serif;letter-spacing:0}
+.dr-l{font-size:15px;font-weight:600;line-height:1.5}
+.dr-c{font-size:13px;font-weight:500;line-height:1.5;padding:2px 12px 3px}
+html[lang=bn] .pill,html[lang=bn] .tag,html[lang=bn] .jb-pill,html[lang=bn] .nv .live,html[lang=bn] .feed .lv,html[lang=bn] .qa-b em{font-family:"Noto Sans Bengali",Poppins,sans-serif;font-size:12.5px;font-weight:500;line-height:1.5;letter-spacing:0}
+html[lang=bn] .jb-st small,html[lang=bn] .vis small,html[lang=bn] .brand small,html[lang=bn] .me small{font-size:12px;font-weight:500;line-height:1.45;letter-spacing:0}
+html[lang=bn] .tabbar a{font-size:12px;font-weight:500;letter-spacing:0}
+body,button,input,select,textarea{font-family:Poppins,"Noto Sans Bengali","Hind Siliguri",sans-serif}
+.oit-c{display:flex;flex-direction:column;align-items:center;gap:4px;flex:0 0 auto}
+.oit-ph:hover img{transform:none}
+.oit-lk{font-size:12px;font-weight:600;color:var(--ac);white-space:nowrap;text-decoration:none;font-family:"Noto Sans Bengali",Poppins,sans-serif}
+.oit-lk:hover{text-decoration:underline}
