@@ -140,7 +140,7 @@ const SITE_MAP = [
   'delivery' => ['inside' => 'delivery_in', 'outside' => 'delivery_out', 'free_over' => 'free_over', 'in_label' => 'delivery_in_label', 'out_label' => 'delivery_out_label', 'note' => 'delivery_note', 'note_bn' => 'delivery_note_bn'],
   'payment' => ['cod' => 'pay_cod', 'bkash' => 'pay_bkash', 'nagad' => 'pay_nagad', 'note' => 'pay_note', 'note_bn' => 'pay_note_bn'],
   'seo' => ['title' => 'seo_title', 'desc' => 'meta_desc', 'desc_bn' => 'meta_desc_bn', 'keys' => 'meta_keys', 'ga' => 'ga_id', 'gsv' => 'gsv'],
-  'pixel' => ['id' => 'pixel_id'],
+  'pixel' => ['id' => 'pixel_id', 'fbdv' => 'fb_domain_verify'],
   'cms' => ['announce_on' => 'announce_on', 'announce' => 'announce', 'announce_bn' => 'announce_bn', 'about' => 'about', 'about_bn' => 'about_bn', 'wa_popup' => 'wa_popup', 'wa_popup_bn' => 'wa_popup_bn', 'wa_popup_sec' => 'wa_popup_sec', 'footer_note' => 'footer_note', 'footer_note_bn' => 'footer_note_bn',
     'size_guide' => 'size_guide', 'ht_on' => 'ht_on', 'ht_title' => 'ht_title', 'ht_title_en' => 'ht_title_en',
     'ht1_bn' => 'ht1_bn', 'ht1_en' => 'ht1_en', 'ht1_link' => 'ht1_link', 'ht1_color' => 'ht1_color', 'ht1_img' => 'ht1_img', 'ht2_bn' => 'ht2_bn', 'ht2_en' => 'ht2_en', 'ht2_link' => 'ht2_link', 'ht2_color' => 'ht2_color', 'ht2_img' => 'ht2_img',
@@ -268,6 +268,7 @@ if ($a === 'put') {
       if (in_array($sk, IMG_KEYS, true) && $v !== '' && !img_ok($v)) continue;
       if (in_array($sk, ['delivery_in', 'delivery_out', 'free_over', 'wa_popup_sec'], true)) $v = (string)max(0, (int)$v);
       if ($sk === 'pixel_id') $v = preg_replace('/\D/', '', $v);
+      if ($sk === 'fb_domain_verify') { if (preg_match('~content=["\']?([A-Za-z0-9_-]+)~', $v, $mm)) $v = $mm[1]; $v = preg_replace('/[^A-Za-z0-9_-]/', '', $v); }
       set_setting($sk, $v);
     }
     audit('saved settings'); out(['ok' => 1]);

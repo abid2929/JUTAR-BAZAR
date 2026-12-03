@@ -1,6 +1,7 @@
 /* PetVerse admin: Bangla language layer. Default is Bangla; the EN button in the top bar switches to English. */
 const PV_LANG = (() => { try { return localStorage.getItem("pv_lang") || "bn" } catch (e) { return "bn" } })();
 const BN = {
+"FACEBOOK DOMAIN VERIFICATION CODE":"ফেসবুক ডোমেইন ভেরিফিকেশন কোড","From Meta Business Settings → Brand safety → Domains → Meta-tag. Paste the whole meta line or just the code, then save and press Verify on Facebook.":"Meta Business Settings → Brand safety → Domains → Meta-tag থেকে নিন। পুরো meta লাইন বা শুধু কোডটা পেস্ট করুন, সেভ করে ফেসবুকে Verify চাপুন।",
 "\"Cat food tab\" categories show as tabs inside Cat Food; others get their own section.":"\"ক্যাট ফুড ট্যাব\" ক্যাটাগরি Cat Food এর ভেতরে ট্যাব হিসেবে দেখায়; বাকিগুলো হোমপেজে আলাদা সেকশন পায়।",
 "#cat-food or https://…":"#cat-food অথবা https://…",
 "(0 = never)":"(০ = কখনো না)","(change only if Steadfast tells you)":"(Steadfast না বললে বদলাবেন না)",

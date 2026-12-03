@@ -73,6 +73,7 @@ function page_head(string $title = '', string $desc = '', string $ogImg = ''): v
 <meta name="description" content="<?= e(mb_substr($desc, 0, 160)) ?>">
 <meta name="theme-color" content="#16130f">
 <?php if (trim($s['meta_keys'] ?? '') !== ''): ?><meta name="keywords" content="<?= e($s['meta_keys']) ?>">
+<?php endif; ?><?php $fbdv = preg_replace('/[^A-Za-z0-9_-]/', '', (string)S('fb_domain_verify')); if ($fbdv !== ''): ?><meta name="facebook-domain-verification" content="<?= e($fbdv) ?>">
 <?php endif; ?><?php $gsv = trim(preg_replace('~^.*content=["\']?([^"\'\s>]+).*$~s', '$1', (string)($s['gsv'] ?? ''))); if ($gsv !== ''): ?><meta name="google-site-verification" content="<?= e($gsv) ?>">
 <?php endif; ?>
 <?php $canon = (function_exists('full_url') ? full_url() : '/'); $canon = rtrim($canon, '/') . '/' . ltrim(substr((string)parse_url($_SERVER['REQUEST_URI'] ?? '/', PHP_URL_PATH), strlen(base_url())), '/'); ?>
