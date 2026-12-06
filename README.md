@@ -105,5 +105,5 @@ Needs PHP 8.0 or newer with SQLite (standard on cPanel hosting).
 ---
 
 <p align="center">
-  Designed &amp; developed by <a href="https://github.com/abid2929"><b>Abid Islam</b></a> &amp; <a href="https://boostnixmedia.com/">Boostnix Media</a>
+  Designed &amp; developed by <a href="https://github.com/abid2929"><b>Abid Islam</b></a>
 </p>
