@@ -46,7 +46,9 @@ var buy=document.getElementById('buy');
 if(buy){
   var P=JSON.parse(buy.getAttribute('data-product'));
   var q=buy.querySelector('[name=qty]');
-  buy.addEventListener('click',function(e){var b=e.target.closest('[data-q]');if(b){q.value=Math.max(1,Math.min(10,(+q.value||1)+(+b.getAttribute('data-q'))))}});
+  var qmax=function(){var s=buy.querySelector('[name=size]:checked'),m=10;if(s&&P.ss&&P.ss[s.value]!=null)m=Math.min(m,Math.max(1,+P.ss[s.value]));if(P.stock>0)m=Math.min(m,P.stock);return m};
+  buy.addEventListener('click',function(e){var b=e.target.closest('[data-q]');if(b){q.value=Math.max(1,Math.min(qmax(),(+q.value||1)+(+b.getAttribute('data-q'))))}});
+  buy.addEventListener('change',function(e){if(e.target.name==='size'&&+q.value>qmax())q.value=qmax()});
   var go='buy';
   buy.querySelectorAll('button[name=go]').forEach(function(b){b.addEventListener('click',function(){go=b.value})});
   buy.addEventListener('submit',function(e){
@@ -54,7 +56,7 @@ if(buy){
     var sz=buy.querySelector('[name=size]');var s=buy.querySelector('[name=size]:checked');
     if(sz&&!s){buy.classList.remove('need-size');void buy.offsetWidth;buy.classList.add('need-size');toast(T('Please select a size','সাইজ বেছে নিন'));buy.querySelector('.sizes').scrollIntoView({behavior:'smooth',block:'center'});return}
     var col=buy.querySelector('[name=color]:checked');
-    add({id:P.id,size:s?s.value:'',color:col?col.value:'',qty:Math.max(1,Math.min(10,+q.value||1))});
+    add({id:P.id,size:s?s.value:'',color:col?col.value:'',qty:Math.max(1,Math.min(qmax(),+q.value||1))});
     if(window.fbq)fbq('track','AddToCart',{value:P.price,currency:'BDT'});
     if(go==='buy')location.href=J.base+'checkout';else toast(T('Added to cart ✓','কার্টে যোগ হয়েছে ✓'));
   });
@@ -163,10 +165,18 @@ if(root){
 
 var co=document.getElementById('co-form');
 if(co){
-  var sum=document.getElementById('co-sum'),C=[],D={};
-  var draw=function(){var area=(co.querySelector('[name=area]:checked')||{}).value||'in';var t=totals(C,D,area);
-    sum.innerHTML='<div class="sum"><h3 style="margin-bottom:6px">'+T('Your order','আপনার অর্ডার')+'</h3>'+lines(C,D,false)+'<div style="height:8px"></div>'+freeBar(t.sub)+'<div class="row"><span>'+T('Subtotal','সাবটোটাল')+'</span><b>'+money(t.sub)+'</b></div><div class="row"><span>'+T('Delivery charge','ডেলিভারি চার্জ')+'</span><b>'+(t.del?money(t.del):T('Free','ফ্রি'))+'</b></div><div class="row total"><span>'+T('Total','সর্বমোট')+'</span><span>'+money(t.total)+'</span></div><a href="'+J.base+'cart" class="link" style="margin:8px 0 0;display:inline-block">'+T('Edit cart','কার্ট এডিট করুন')+'</a></div>'};
+  var sum=document.getElementById('co-sum'),C=[],D={},CP=null,cpIn=document.getElementById('co-cp'),cpMsg=document.getElementById('cp-msg');
+  var cpOff=function(sub){if(!CP||sub<CP.min)return 0;var o=CP.type==='pct'?Math.floor(sub*Math.min(100,CP.value)/100):CP.value;if(CP.type==='pct'&&CP.max>0)o=Math.min(o,CP.max);return Math.max(0,Math.min(o,sub))};
+  var draw=function(){var area=(co.querySelector('[name=area]:checked')||{}).value||'in';var t=totals(C,D,area);var off=cpOff(t.sub);t.total-=off;
+    sum.innerHTML='<div class="sum"><h3 style="margin-bottom:6px">'+T('Your order','আপনার অর্ডার')+'</h3>'+lines(C,D,false)+'<div style="height:8px"></div>'+freeBar(t.sub)+'<div class="row"><span>'+T('Subtotal','সাবটোটাল')+'</span><b>'+money(t.sub)+'</b></div><div class="row"><span>'+T('Delivery charge','ডেলিভারি চার্জ')+'</span><b>'+(t.del?money(t.del):T('Free','ফ্রি'))+'</b></div>'+(off?'<div class="row cp-row"><span>'+T('Coupon ','কুপন ')+esc(CP.code)+'</span><b>−'+money(off)+'</b></div>':'')+'<div class="row total"><span>'+T('Total','সর্বমোট')+'</span><span>'+money(t.total)+'</span></div><a href="'+J.base+'cart" class="link" style="margin:8px 0 0;display:inline-block">'+T('Edit cart','কার্ট এডিট করুন')+'</a></div>'};
   fetchItems(function(c,d){C=c;D=d;if(!c.length){location.href=J.base+'cart';return}draw()});
+  var cpBtn=document.getElementById('cp-btn');
+  var cpApply=function(){var code=(cpIn.value||'').trim();if(!code){CP=null;cpMsg.textContent='';draw();return}
+    var sub=totals(C,D,'in').sub;cpBtn.disabled=true;
+    fetch(J.base+'api/coupon?code='+encodeURIComponent(code)+'&sub='+sub).then(function(r){return r.json()}).then(function(r){cpBtn.disabled=false;
+      if(r.ok){CP=r;cpIn.value=r.code;cpMsg.className='cp-ok';cpMsg.textContent=T('Coupon applied: ','কুপন প্রয়োগ হয়েছে: ')+'−'+money(r.off)}else{CP=null;cpMsg.className='cp-bad';cpMsg.textContent=r.error}draw()})
+      .catch(function(){cpBtn.disabled=false})};
+  if(cpBtn){cpBtn.addEventListener('click',cpApply);cpIn.addEventListener('keydown',function(e){if(e.key==='Enter'){e.preventDefault();cpApply()}})}
   co.addEventListener('change',function(e){if(e.target.name==='area')draw();if(e.target.name==='pay'){var x=document.getElementById('co-trx');if(x)x.hidden=e.target.value==='cod'}});
   co.addEventListener('submit',function(e){
     e.preventDefault();var err=document.getElementById('co-err');err.hidden=true;
@@ -174,7 +184,7 @@ if(co){
     ['name','phone','address'].forEach(function(n){var el=co.querySelector('[name='+n+']');var v=(el.value||'').trim();var ok=n==='phone'?/^(\+?88)?01[3-9]\d{8}$/.test(v.replace(/[\s-]/g,'').replace(/[০-৯]/g,function(d){return '০১২৩৪৫৬৭৮৯'.indexOf(d)})):v.length>=(n==='address'?8:2);el.classList.toggle('bad',!ok);if(!ok&&!bad)bad=el});
     if(bad){bad.focus();err.textContent=T('Please fill in the highlighted fields.','লাল চিহ্নিত ঘরগুলো ঠিকভাবে পূরণ করুন।');err.hidden=false;return}
     var btn=document.getElementById('co-btn');btn.disabled=true;btn.textContent=T('Sending order...','অর্ডার পাঠানো হচ্ছে...');
-    var body={name:f.get('name'),phone:String(f.get('phone')).replace(/[০-৯]/g,function(d){return '০১২৩৪৫৬৭৮৯'.indexOf(d)}),address:f.get('address'),area:f.get('area'),note:f.get('note'),website:f.get('website'),pay:f.get('pay')||'cod',trx:f.get('trx')||'',items:load()};
+    var body={name:f.get('name'),phone:String(f.get('phone')).replace(/[০-৯]/g,function(d){return '০১২৩৪৫৬৭৮৯'.indexOf(d)}),address:f.get('address'),area:f.get('area'),note:f.get('note'),website:f.get('website'),pay:f.get('pay')||'cod',trx:f.get('trx')||'',coupon:CP?CP.code:'',items:load()};
     fetch(J.base+'api/order',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)}).then(function(r){return r.json()}).then(function(r){
       if(r.ok){save([]);location.href=r.url}else{throw new Error(r.error||'error')}
     }).catch(function(x){err.textContent=x.message&&x.message!=='error'?x.message:T('Could not send the order. Check your internet and try again.','অর্ডার পাঠানো যায়নি। ইন্টারনেট চেক করে আবার চেষ্টা করুন।');err.hidden=false;btn.disabled=false;btn.textContent=T('Place order','অর্ডার কনফার্ম করুন')});

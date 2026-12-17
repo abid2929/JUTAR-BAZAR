@@ -7,7 +7,7 @@ date_default_timezone_set('Asia/Dhaka');
 mb_internal_encoding('UTF-8');
 
 define('JB_ROOT', dirname(__DIR__));
-define('JB_VERSION', '2.8.0');
+define('JB_VERSION', '2.8.1');
 
 /** Private data folder: ~/jutarbazar-data (outside public_html) if possible, else ./data (blocked by .htaccess). */
 function jb_data_dir(): string {
@@ -71,6 +71,11 @@ function db(): PDO {
     }
     $cc = array_column($pdo->query('PRAGMA table_info(collections)')->fetchAll(), 'name');
     if (!in_array('tagline_bn', $cc, true)) $pdo->exec("ALTER TABLE collections ADD COLUMN tagline_bn TEXT DEFAULT ''");
+    // v2.8.1 (owner Dec 17, "Mithu Vhai admin er sob"): stock per size, coupons, order discount, Pathao
+    if (!in_array('size_stock', $pc, true)) $pdo->exec("ALTER TABLE products ADD COLUMN size_stock TEXT DEFAULT ''");
+    $pdo->exec("CREATE TABLE IF NOT EXISTS coupons (id INTEGER PRIMARY KEY AUTOINCREMENT, code TEXT UNIQUE, type TEXT DEFAULT 'flat', value INTEGER DEFAULT 0, min_order INTEGER DEFAULT 0, max_off INTEGER DEFAULT 0, max_uses INTEGER DEFAULT 0, used INTEGER DEFAULT 0, expires INTEGER DEFAULT 0, active INTEGER DEFAULT 1, created INTEGER DEFAULT 0)");
+    $oc = array_column($pdo->query('PRAGMA table_info(orders)')->fetchAll(), 'name');
+    foreach (['discount' => 'INTEGER DEFAULT 0', 'coupon' => "TEXT DEFAULT ''"] as $col => $def) if (!in_array($col, $oc, true)) $pdo->exec("ALTER TABLE orders ADD COLUMN $col $def");
     if ($new) { require_once __DIR__ . '/seed.php'; jb_seed($pdo); }
     else jb_three_cats($pdo);
     jb_fee_75($pdo);
@@ -174,9 +179,9 @@ function jb_sms(string $number, string $msg): array {
     return ['ok' => $r['code'] >= 200 && $r['code'] < 300, 'msg' => substr($r['body'] ?: $r['err'], 0, 200)];
 }
 /** Meta Conversions API Purchase (server side). Shares the order code as event_id with the browser pixel. */
-function jb_capi(string $event, array $o): void {
+function jb_capi(string $event, array $o): array {
     $pid = preg_replace('/\D/', '', S('pixel_id')); $sec = jget('secrets'); $tok = (string)($sec['capi_token'] ?? '');
-    if ($pid === '' || $tok === '') return;
+    if ($pid === '' || $tok === '') return ['code' => 0, 'body' => $pid === '' ? 'no pixel id' : 'no access token'];
     $ph = norm_phone((string)($o['phone'] ?? '')); if (strlen($ph) === 11) $ph = '88' . $ph;
     $ev = ['event_name' => $event, 'event_time' => time(), 'action_source' => 'website', 'event_id' => (string)($o['code'] ?? uniqid()),
         'event_source_url' => isset($_SERVER['HTTP_HOST']) ? 'https://' . $_SERVER['HTTP_HOST'] . base_url() : '',
@@ -187,8 +192,44 @@ function jb_capi(string $event, array $o): void {
     $payload = ['data' => [$ev], 'access_token' => $tok];
     if (!empty($sec['capi_test'])) $payload['test_event_code'] = (string)$sec['capi_test'];
     $r = jb_http("https://graph.facebook.com/v19.0/$pid/events", ['post' => json_encode($payload), 'headers' => ['Content-Type: application/json'], 'timeout' => 8]);
-    $log = jget('capi_log'); $log[] = ['t' => time(), 'e' => $event, 'code' => $r['code']]; jset('capi_log', array_slice($log, -200));
+    $log = jget('capi_log'); $log[] = ['t' => time(), 'e' => $event, 'code' => $r['code'], 'b' => mb_substr((string)($r['body'] ?? $r['err'] ?? ''), 0, 240)]; jset('capi_log', array_slice($log, -200));
+    return $r;
 }
+
+/* v2.8.1: stock per size. size_stock = {"40":5,...}; a size that is not in it has no own limit (only the total).
+   When every size has a number, the total stock is their sum. */
+function size_stock(array $p): array {
+    $j = json_decode((string)($p['size_stock'] ?? ''), true); $out = [];
+    if (is_array($j)) foreach ($j as $k => $v) if ($v !== '' && $v !== null && is_numeric($v)) $out[(string)$k] = max(0, (int)$v);
+    return $out;
+}
+function size_stock_total(array $m, string $sizes, int $fallback): int {
+    $all = list_csv($sizes); if (!$m || !$all) return $fallback;
+    foreach ($all as $z) if (!array_key_exists($z, $m)) return $fallback;
+    $t = 0; foreach ($all as $z) $t += $m[$z]; return $t;
+}
+/* add (+) or take (-) pairs for one ordered item */
+function stock_move(int $pid, string $size, int $delta): void {
+    $st = db()->prepare('SELECT stock,size_stock,sizes FROM products WHERE id=?'); $st->execute([$pid]); $p = $st->fetch(); if (!$p) return;
+    $m = size_stock($p);
+    if ($size !== '' && array_key_exists($size, $m)) $m[$size] = max(0, $m[$size] + $delta);
+    $tot = size_stock_total($m, (string)$p['sizes'], max(0, (int)$p['stock'] + $delta));
+    db()->prepare('UPDATE products SET stock=?, size_stock=? WHERE id=?')->execute([$tot, $m ? json_encode($m) : '', $pid]);
+}
+function items_stock(array $items, int $sign): void { foreach ($items as $it) stock_move((int)($it['id'] ?? 0), (string)($it['size'] ?? ''), $sign * max(0, (int)($it['qty'] ?? 0))); }
+/* v2.8.1 coupons: returns [taka off, error ('' = ok), coupon row] */
+function coupon_check(string $code, int $sub): array {
+    $code = strtoupper(preg_replace('/[^A-Za-z0-9_-]/', '', $code)); if ($code === '') return [0, '', null];
+    $st = db()->prepare('SELECT * FROM coupons WHERE code=? AND active=1'); $st->execute([$code]); $c = $st->fetch();
+    if (!$c) return [0, t('This coupon code is not valid.', 'এই কুপন কোডটি সঠিক নয়।'), null];
+    if ((int)$c['expires'] > 0 && time() > (int)$c['expires']) return [0, t('This coupon has expired.', 'এই কুপনের মেয়াদ শেষ।'), null];
+    if ((int)$c['max_uses'] > 0 && (int)$c['used'] >= (int)$c['max_uses']) return [0, t('This coupon has been fully used.', 'এই কুপন আর ব্যবহার করা যাবে না।'), null];
+    if ($sub < (int)$c['min_order']) return [0, t('Buy for at least ' . money((int)$c['min_order']) . ' to use this coupon.', 'এই কুপনের জন্য কমপক্ষে ' . money((int)$c['min_order']) . ' কেনাকাটা করুন।'), null];
+    $off = $c['type'] === 'pct' ? (int)floor($sub * min(100, (int)$c['value']) / 100) : (int)$c['value'];
+    if ($c['type'] === 'pct' && (int)$c['max_off'] > 0) $off = min($off, (int)$c['max_off']);
+    return [max(0, min($off, $sub)), '', $c];
+}
+function coupons_on(): bool { return (bool)db()->query('SELECT 1 FROM coupons WHERE active=1 AND (expires=0 OR expires>' . time() . ') LIMIT 1')->fetchColumn(); }
 
 /* ---------- settings ---------- */
 function jb_defaults(): array {

@@ -97,6 +97,7 @@ function prod_json(array $p): array {
   foreach (['t' => 'label', 'sz' => 'sizes', 'cl' => 'colors', 'sd' => 'short', 'd' => 'description', 'sdb' => 'short_bn', 'db' => 'description_bn', 'fb' => 'fb_post', 'fbe' => 'fb_post_en', 'tg' => 'tags'] as $k => $c) if (trim((string)($p[$c] ?? '')) !== '') $x[$k] = (string)$p[$c];
   foreach (['ft' => 'featured', 'nw' => 'is_new', 'fs' => 'flash', 'bs' => 'best'] as $k => $c) if (!empty($p[$c])) $x[$k] = 1;
   if (empty($p['active'])) $x['off'] = 1;
+  $ss = size_stock($p); if ($ss) $x['ss'] = $ss;
   return $x;
 }
 function get_products(): array {
@@ -123,10 +124,10 @@ function order_item_slug(int $id): string { static $S = null; if ($S === null) $
 function order_json(array $r): array {
   $items = array_map(fn($i) => ['id' => 'j' . (int)($i['id'] ?? 0), 'n' => (string)($i['name'] ?? ''), 'q' => (int)($i['qty'] ?? 1), 'p' => (int)($i['price'] ?? 0),
     'i' => order_item_img((int)($i['id'] ?? 0), (string)($i['color'] ?? '')), 's' => order_item_slug((int)($i['id'] ?? 0)),
-    'v' => trim(implode(' · ', array_filter([($i['size'] ?? '') !== '' ? 'Size ' . $i['size'] : '', (string)($i['color'] ?? '')])))], json_decode((string)$r['items'], true) ?: []);
+    'v' => trim(implode(' · ', array_filter([($i['size'] ?? '') !== '' ? 'Size ' . $i['size'] : '', (string)($i['color'] ?? '')]))), 'sz' => (string)($i['size'] ?? ''), 'cl' => (string)($i['color'] ?? '')], json_decode((string)$r['items'], true) ?: []);
   $o = ['no' => $r['code'] ?: 'JB-' . (1000 + (int)$r['id']), 'id' => (int)$r['id'], 't' => strtotime((string)$r['created']) ?: time(), 'name' => (string)$r['name'], 'phone' => (string)$r['phone'], 'address' => (string)$r['address'],
     'area' => $r['area'] === 'out' ? 'out' : 'in', 'note' => (string)$r['note'], 'pay' => (string)($r['pay'] ?: 'cod'), 'trx' => (string)($r['trx'] ?? ''), 'paid' => (int)($r['paid'] ?? 0), 'items' => $items,
-    'sub' => (int)$r['subtotal'], 'ship' => (int)$r['delivery'], 'total' => (int)$r['total'], 'status' => ST_IN[$r['status']] ?? 'pending', 'admin_note' => (string)$r['admin_note'], 'src' => (string)($r['src'] ?: 'website'),
+    'sub' => (int)$r['subtotal'], 'ship' => (int)$r['delivery'], 'total' => (int)$r['total'], 'disc' => (int)($r['discount'] ?? 0), 'coupon' => (string)($r['coupon'] ?? ''), 'status' => ST_IN[$r['status']] ?? 'pending', 'admin_note' => (string)$r['admin_note'], 'src' => (string)($r['src'] ?: 'website'),
     'hist' => json_decode((string)($r['hist'] ?? '[]'), true) ?: []];
   $c = json_decode((string)($r['courier'] ?? ''), true); if ($c) $o['courier'] = $c;
   if (!empty($r['customer_id'])) $o['acc'] = (int)$r['customer_id'];
@@ -141,8 +142,9 @@ const SITE_MAP = [
   'payment' => ['cod' => 'pay_cod', 'bkash' => 'pay_bkash', 'nagad' => 'pay_nagad', 'note' => 'pay_note', 'note_bn' => 'pay_note_bn'],
   'seo' => ['title' => 'seo_title', 'desc' => 'meta_desc', 'desc_bn' => 'meta_desc_bn', 'keys' => 'meta_keys', 'ga' => 'ga_id', 'gsv' => 'gsv'],
   'pixel' => ['id' => 'pixel_id', 'fbdv' => 'fb_domain_verify'],
+  'courier' => ['def' => 'courier_def'],
   'cms' => ['announce_on' => 'announce_on', 'announce' => 'announce', 'announce_bn' => 'announce_bn', 'about' => 'about', 'about_bn' => 'about_bn', 'wa_popup' => 'wa_popup', 'wa_popup_bn' => 'wa_popup_bn', 'wa_popup_sec' => 'wa_popup_sec', 'footer_note' => 'footer_note', 'footer_note_bn' => 'footer_note_bn',
-    'size_guide' => 'size_guide', 'ht_on' => 'ht_on', 'ht_title' => 'ht_title', 'ht_title_en' => 'ht_title_en',
+    'size_guide' => 'size_guide', 'rel_count' => 'rel_count', 'ht_on' => 'ht_on', 'ht_title' => 'ht_title', 'ht_title_en' => 'ht_title_en',
     'ht1_bn' => 'ht1_bn', 'ht1_en' => 'ht1_en', 'ht1_link' => 'ht1_link', 'ht1_color' => 'ht1_color', 'ht1_img' => 'ht1_img', 'ht2_bn' => 'ht2_bn', 'ht2_en' => 'ht2_en', 'ht2_link' => 'ht2_link', 'ht2_color' => 'ht2_color', 'ht2_img' => 'ht2_img',
     'ht3_bn' => 'ht3_bn', 'ht3_en' => 'ht3_en', 'ht3_link' => 'ht3_link', 'ht3_color' => 'ht3_color', 'ht3_img' => 'ht3_img',
     'promo_title' => 'promo_title', 'promo_title_bn' => 'promo_title_bn', 'promo_sub' => 'promo_sub', 'promo_sub_bn' => 'promo_sub_bn', 'promo_btn' => 'promo_btn', 'promo_btn_bn' => 'promo_btn_bn', 'promo_image' => 'promo_image'],
@@ -193,10 +195,13 @@ if ($a === 'put') {
           $f = ['name' => cs($x['n'], 160), 'collection_id' => $cid, 'brand' => cs($x['b'] ?? '', 60), 'label' => cs($x['t'] ?? '', 40),
             'gender' => in_array($x['gx'] ?? '', ['men', 'women', 'kids', 'unisex'], true) ? $x['gx'] : 'men',
             'price' => max(0, $p), 'old_price' => $o > $p ? $o : 0, 'images' => json_encode($imgs, JSON_UNESCAPED_SLASHES), 'gal_colors' => json_encode($gc, JSON_UNESCAPED_UNICODE),
-            'sizes' => implode(',', list_csv(cs($x['sz'] ?? '', 200))), 'colors' => implode(', ', list_csv(cs($x['cl'] ?? '', 200))), 'stock' => max(0, (int)($x['st'] ?? 0)),
+            'sizes' => implode(',', list_csv(cs($x['sz'] ?? '', 200))), 'colors' => implode(', ', list_csv(cs($x['cl'] ?? '', 200))), 'stock' => max(0, (int)($x['st'] ?? 0)), 'size_stock' => '',
             'short' => cs($x['sd'] ?? '', 600), 'description' => cs($x['d'] ?? '', 6000), 'short_bn' => cs($x['sdb'] ?? '', 600), 'description_bn' => cs($x['db'] ?? '', 6000),
             'fb_post' => cs($x['fb'] ?? '', 4000), 'fb_post_en' => cs($x['fbe'] ?? '', 4000), 'tags' => cs($x['tg'] ?? '', 300),
             'featured' => empty($x['ft']) ? 0 : 1, 'is_new' => empty($x['nw']) ? 0 : 1, 'flash' => empty($x['fs']) ? 0 : 1, 'best' => empty($x['bs']) ? 0 : 1, 'active' => empty($x['off']) ? 1 : 0, 'sort' => $sort, 'updated' => $now];
+          // v2.8.1 stock per size: only sizes the product has; when every size has a number the total is their sum
+          $zs = []; foreach ((array)($x['ss'] ?? []) as $zk => $zv) if (in_array((string)$zk, list_csv($f['sizes']), true) && $zv !== '' && $zv !== null && is_numeric($zv)) $zs[(string)$zk] = max(0, (int)$zv);
+          if ($zs) { $f['size_stock'] = json_encode($zs); $f['stock'] = size_stock_total($zs, $f['sizes'], $f['stock']); }
           // empty text? write it automatically, like the old admin did
           if ($f['short'] === '' && $f['description'] === '' || $f['short_bn'] === '' && $f['description_bn'] === '') {
             $cc = $cid ? $pdo->query('SELECT name,slug FROM collections WHERE id=' . (int)$cid)->fetch() : null;
@@ -303,7 +308,7 @@ if ($a === 'order_add') {
     ->execute([cs($b['name'], 80), $phone, cs($b['address'] ?? ''), ($b['area'] ?? '') === 'out' ? 'out' : 'in', cs($b['note'] ?? ''), json_encode($items, JSON_UNESCAPED_UNICODE), $sub, $ship, $sub + $ship, 'new', '', $now, $now, $pay, cs($b['src'] ?? 'manual', 20), json_encode([['t' => time(), 's' => 'pending', 'u' => me()['u']]])]);
   $id = (int)$pdo->lastInsertId(); $code = 'JB-' . (1000 + $id);
   $pdo->prepare('UPDATE orders SET code=? WHERE id=?')->execute([$code, $id]);
-  $dec = $pdo->prepare('UPDATE products SET stock=MAX(0,stock-?) WHERE id=?'); foreach ($items as $it) $dec->execute([$it['qty'], $it['id']]);
+  items_stock($items, -1);
   $pdo->commit(); audit("added order $code"); out(['ok' => 1, 'no' => $code]);
 }
 if ($a === 'order_update') {
@@ -313,14 +318,62 @@ if ($a === 'order_update') {
   if (isset($b['status']) && isset(ST_IN[st_out((string)$b['status'])]) && st_out((string)$b['status']) !== $r['status']) {
     $st = st_out((string)$b['status']); $hist[] = ['t' => time(), 's' => $b['status'], 'u' => me()['u']];
     $bad = ['cancelled', 'returned']; $items = json_decode((string)$r['items'], true) ?: [];
-    if (in_array($st, $bad, true) && !in_array($r['status'], $bad, true)) { $q = $pdo->prepare('UPDATE products SET stock=stock+? WHERE id=?'); foreach ($items as $it) $q->execute([(int)$it['qty'], (int)$it['id']]); }
-    if (!in_array($st, $bad, true) && in_array($r['status'], $bad, true)) { $q = $pdo->prepare('UPDATE products SET stock=MAX(0,stock-?) WHERE id=?'); foreach ($items as $it) $q->execute([(int)$it['qty'], (int)$it['id']]); }
+    if (in_array($st, $bad, true) && !in_array($r['status'], $bad, true)) items_stock($items, 1);
+    if (!in_array($st, $bad, true) && in_array($r['status'], $bad, true)) items_stock($items, -1);
   }
   $pdo->prepare('UPDATE orders SET status=?, admin_note=?, paid=?, hist=?, seen=1, updated=? WHERE id=?')
     ->execute([$st, array_key_exists('admin_note', $b) ? cs($b['admin_note'], 500) : $r['admin_note'], array_key_exists('paid', $b) ? ($b['paid'] ? 1 : 0) : (int)$r['paid'], json_encode($hist), $now, $r['id']]);
   if ($st !== $r['status'] && !empty(jget('secrets')['sms_on_status'])) jb_sms($r['phone'], S('shop_name_en') . ": your order {$r['code']} is now " . strtoupper(ST_IN[$st]) . '.');
   audit("order {$r['code']} updated"); out(['ok' => 1]);
 }
+/* v2.8.1 (from Mithu Vhai): edit an order: items (qty 0 = remove), price, size, colour, add products, customer, delivery, discount */
+if ($a === 'order_edit') {
+  need('orders'); $b = body(); $r = find_order((string)($b['no'] ?? '')); if (!$r) out(['error' => 'Order not found'], 404);
+  $old = json_decode((string)$r['items'], true) ?: []; $items = []; $sub = 0; $get = $pdo->prepare('SELECT id,name,price FROM products WHERE id=?');
+  foreach (array_slice((array)($b['items'] ?? []), 0, 40) as $it) {
+    $q = (int)($it['q'] ?? 0); if ($q < 1) continue; $q = min(99, $q);
+    $id = (int)preg_replace('/\D/', '', (string)($it['id'] ?? '')); $get->execute([$id]); $p = $get->fetch();
+    $name = cs($it['n'] ?? '', 160) ?: ($p['name'] ?? ''); if ($name === '') continue;
+    $pr = isset($it['p']) && $it['p'] !== '' ? max(0, (int)$it['p']) : (int)($p['price'] ?? 0);
+    $items[] = ['id' => $id, 'name' => $name, 'size' => cs($it['size'] ?? '', 10), 'color' => cs($it['color'] ?? '', 30), 'qty' => $q, 'price' => $pr]; $sub += $q * $pr;
+  }
+  if (!$items) out(['error' => 'An order needs at least one product. To remove the whole order, cancel or delete it.'], 400);
+  $phone = norm_phone((string)($b['phone'] ?? $r['phone']));
+  if (cs($b['name'] ?? $r['name']) === '' || !preg_match('/^01[3-9]\d{8}$/', $phone)) out(['error' => 'Name and an 11-digit phone are needed.'], 400);
+  $ship = max(0, (int)($b['ship'] ?? $r['delivery'])); $disc = max(0, min($sub + $ship, (int)($b['disc'] ?? ($r['discount'] ?? 0))));
+  $pdo->beginTransaction();
+  if (!empty($b['stock']) && !in_array($r['status'], ['cancelled', 'returned'], true)) { items_stock($old, 1); items_stock($items, -1); }
+  $hist = json_decode((string)($r['hist'] ?? '[]'), true) ?: []; $hist[] = ['t' => time(), 's' => 'edited', 'u' => me()['u']];
+  $pdo->prepare('UPDATE orders SET name=?, phone=?, address=?, area=?, items=?, subtotal=?, delivery=?, discount=?, total=?, hist=?, updated=? WHERE id=?')
+    ->execute([cs($b['name'] ?? $r['name'], 80), $phone, cs($b['address'] ?? $r['address']), ($b['area'] ?? $r['area']) === 'out' ? 'out' : 'in', json_encode($items, JSON_UNESCAPED_UNICODE), $sub, $ship, $disc, $sub + $ship - $disc, json_encode($hist), $now, $r['id']]);
+  $pdo->commit(); audit("edited order {$r['code']}"); out(['ok' => 1, 'total' => $sub + $ship - $disc]);
+}
+
+/* v2.8.1 coupons */
+function coupon_json(array $c): array { return ['id' => (int)$c['id'], 'code' => $c['code'], 'type' => $c['type'], 'value' => (int)$c['value'], 'min' => (int)$c['min_order'], 'max' => (int)$c['max_off'], 'uses' => (int)$c['max_uses'], 'used' => (int)$c['used'], 'exp' => (int)$c['expires'] ? date('Y-m-d', (int)$c['expires']) : '', 'on' => (int)$c['active']]; }
+if ($a === 'coupons') { need('settings'); out(['data' => array_map('coupon_json', $pdo->query('SELECT * FROM coupons ORDER BY id DESC')->fetchAll())]); }
+if ($a === 'coupon_save') {
+  need('settings'); $b = body(); $id = (int)($b['id'] ?? 0); $code = strtoupper(preg_replace('/[^A-Za-z0-9_-]/', '', (string)($b['code'] ?? '')));
+  if (strlen($code) < 3) out(['error' => 'Coupon code: 3+ letters or numbers.'], 400);
+  $type = ($b['type'] ?? '') === 'pct' ? 'pct' : 'flat'; $val = max(0, (int)($b['value'] ?? 0)); if ($type === 'pct') $val = min(100, $val);
+  if ($val < 1) out(['error' => 'Write the discount amount.'], 400);
+  $exp = preg_match('/^\d{4}-\d{2}-\d{2}$/', (string)($b['exp'] ?? '')) ? strtotime($b['exp'] . ' 23:59:59 Asia/Dhaka') : 0;
+  $dup = $pdo->prepare('SELECT id FROM coupons WHERE code=? AND id<>?'); $dup->execute([$code, $id]); if ($dup->fetchColumn()) out(['error' => 'This code already exists.'], 400);
+  $v = [$code, $type, $val, max(0, (int)($b['min'] ?? 0)), max(0, (int)($b['max'] ?? 0)), max(0, (int)($b['uses'] ?? 0)), (int)$exp, empty($b['on']) ? 0 : 1];
+  if ($id) $pdo->prepare('UPDATE coupons SET code=?, type=?, value=?, min_order=?, max_off=?, max_uses=?, expires=?, active=? WHERE id=?')->execute([...$v, $id]);
+  else $pdo->prepare('INSERT INTO coupons(code,type,value,min_order,max_off,max_uses,expires,active,used,created) VALUES(?,?,?,?,?,?,?,?,0,?)')->execute([...$v, time()]);
+  audit("saved coupon $code"); out(['ok' => 1]);
+}
+if ($a === 'coupon_del') { need('settings'); $pdo->prepare('DELETE FROM coupons WHERE id=?')->execute([(int)(body()['id'] ?? 0)]); audit('deleted a coupon'); out(['ok' => 1]); }
+
+/* v2.8.1: send a test event to Meta (Conversions API) and show Meta's answer */
+if ($a === 'px_test') {
+  need('settings'); $r = jb_capi('PageView', ['code' => 'test-' . time(), 'phone' => '', 'total' => 0, 'items' => []]);
+  $j = json_decode((string)($r['body'] ?? ''), true); $sec = jget('secrets');
+  if ((int)($r['code'] ?? 0) === 200) out(['ok' => 1, 'msg' => 'Meta received the test event ✓ (' . (int)($j['events_received'] ?? 1) . ')' . (!empty($sec['capi_test']) ? ' It shows under Events Manager → Test events. Remove the test code after testing, or real events also go only to Test events.' : ' It shows in Events Manager within a few minutes.')]);
+  out(['error' => 'Meta did not accept it: ' . ($j['error']['message'] ?? ($r['body'] ?? '') ?: ($r['err'] ?? 'no answer'))]);
+}
+
 if ($a === 'order_del') {
   need('settings'); $r = find_order((string)(body()['no'] ?? '')); if (!$r) out(['error' => 'Order not found'], 404);
   $pdo->prepare('DELETE FROM orders WHERE id=?')->execute([$r['id']]); audit("deleted order {$r['code']}"); out(['ok' => 1]);
@@ -333,6 +386,61 @@ function sf(string $path, ?array $post = null): array {
   $r = jb_http($base . $path, ['headers' => ['Api-Key: ' . $s['sf_key'], 'Secret-Key: ' . $s['sf_secret'], 'Content-Type: application/json'], 'post' => $post ? json_encode($post) : null, 'timeout' => 20]);
   $j = json_decode($r['body'], true);
   return is_array($j) ? $j : ['error' => 'Courier did not answer (' . ($r['code'] ?: $r['err']) . ')'];
+}
+/* v2.8.1 Pathao courier (merchant API), same as Mithu Vhai */
+function pt_base(): string { return !empty(jget('secrets')['pt_test']) ? 'https://courier-api-sandbox.pathao.com' : 'https://api-hermes.pathao.com'; }
+function pt_ready(): bool { $s = jget('secrets'); foreach (['pt_client_id', 'pt_client_secret', 'pt_user', 'pt_pass', 'pt_store'] as $k) if (trim((string)($s[$k] ?? '')) === '') return false; return true; }
+function pt_http(string $method, string $url, array $headers, ?array $body): array {
+  if (!function_exists('curl_init')) return [0, null, 'cURL is off on the hosting'];
+  $ch = curl_init($url);
+  curl_setopt_array($ch, [CURLOPT_RETURNTRANSFER => true, CURLOPT_TIMEOUT => 25, CURLOPT_CUSTOMREQUEST => $method, CURLOPT_HTTPHEADER => array_merge(['Content-Type: application/json', 'Accept: application/json'], $headers)]);
+  if ($body !== null) curl_setopt($ch, CURLOPT_POSTFIELDS, json_encode($body, JSON_UNESCAPED_UNICODE));
+  $r = curl_exec($ch); $code = (int)curl_getinfo($ch, CURLINFO_HTTP_CODE); $e = curl_error($ch); curl_close($ch);
+  return [$code, $r === false ? null : (json_decode((string)$r, true) ?: []), $e];
+}
+function pt_token(bool $fresh = false): array {
+  if (!pt_ready()) return ['_err' => 'Add the 5 Pathao details in Site Settings > Courier first.'];
+  $s = jget('secrets'); $sig = substr(md5($s['pt_client_id'] . $s['pt_user'] . ($s['pt_test'] ?? '')), 0, 10); $tk = jget('pt_token');
+  if (!$fresh && !empty($tk['tok']) && (int)($tk['exp'] ?? 0) > time() + 300 && ($tk['sig'] ?? '') === $sig) return ['tok' => $tk['tok']];
+  [$code, $d, $e] = pt_http('POST', pt_base() . '/aladdin/api/v1/issue-token', [], ['client_id' => $s['pt_client_id'], 'client_secret' => $s['pt_client_secret'], 'username' => $s['pt_user'], 'password' => $s['pt_pass'], 'grant_type' => 'password']);
+  if ($d === null) return ['_err' => 'Could not reach Pathao: ' . $e];
+  if (empty($d['access_token'])) return ['_err' => 'Pathao login failed: ' . ($d['message'] ?? ('HTTP ' . $code))];
+  jset('pt_token', ['tok' => (string)$d['access_token'], 'exp' => time() + (int)($d['expires_in'] ?? 3600), 'sig' => $sig]);
+  return ['tok' => (string)$d['access_token']];
+}
+function pt_call(string $method, string $path, ?array $body = null): array {
+  $t = pt_token(); if (isset($t['_err'])) return $t;
+  [$code, $d, $e] = pt_http($method, pt_base() . '/aladdin/api/v1/' . $path, ['Authorization: Bearer ' . $t['tok']], $body);
+  if ($code === 401) { $t = pt_token(true); if (isset($t['_err'])) return $t; [$code, $d, $e] = pt_http($method, pt_base() . '/aladdin/api/v1/' . $path, ['Authorization: Bearer ' . $t['tok']], $body); }
+  if ($d === null) return ['_err' => 'Could not reach Pathao: ' . $e];
+  if ($code >= 400) { $m = (string)($d['message'] ?? ('HTTP ' . $code)); if (!empty($d['errors'])) $m .= ': ' . implode(' ', array_map(fn($x) => is_array($x) ? implode(' ', $x) : (string)$x, (array)$d['errors'])); return ['_err' => 'Pathao: ' . $m]; }
+  return $d;
+}
+if ($a === 'pt_test') {
+  need('settings'); $d = pt_call('GET', 'stores'); if (isset($d['_err'])) out(['error' => $d['_err']]);
+  $ss = []; foreach ((array)($d['data']['data'] ?? []) as $x) $ss[] = ($x['store_name'] ?? '') . ' = ' . ($x['store_id'] ?? '');
+  out(['ok' => 1, 'msg' => 'Pathao connected ✓' . ($ss ? ' Your stores: ' . implode(', ', $ss) : '')]);
+}
+if ($a === 'courier_send' && (body()['by'] ?? '') === 'pathao') {
+  need('courier'); $r = find_order((string)(body()['no'] ?? '')); if (!$r) out(['error' => 'Order not found'], 404);
+  if (json_decode((string)($r['courier'] ?? ''), true)) out(['error' => 'Already sent to courier.'], 400);
+  $it = json_decode((string)$r['items'], true) ?: []; $qty = 0; foreach ($it as $x) $qty += max(1, (int)($x['qty'] ?? 1));
+  $d = pt_call('POST', 'orders', ['store_id' => (int)jget('secrets')['pt_store'], 'merchant_order_id' => $r['code'], 'recipient_name' => mb_substr($r['name'], 0, 100), 'recipient_phone' => norm_phone($r['phone']),
+    'recipient_address' => mb_substr(preg_replace('~\s+~', ' ', $r['address']), 0, 220), 'delivery_type' => 48, 'item_type' => 2, 'special_instruction' => mb_substr((string)$r['note'], 0, 200), 'item_quantity' => max(1, $qty), 'item_weight' => 0.5,
+    'amount_to_collect' => !empty($r['paid']) ? 0 : (int)$r['total'], 'item_description' => mb_substr(implode(', ', array_map(fn($x) => $x['name'] . (!empty($x['size']) ? ' (' . $x['size'] . ')' : '') . ' x' . $x['qty'], $it)), 0, 250)]);
+  if (isset($d['_err'])) out(['error' => $d['_err']], 400);
+  $c = $d['data'] ?? null; if (!$c || empty($c['consignment_id'])) out(['error' => 'Pathao did not send a consignment ID.'], 400);
+  $cj = ['by' => 'pathao', 'cid' => (string)$c['consignment_id'], 'code' => (string)$c['consignment_id'], 'st' => (string)($c['order_status'] ?? 'Pending'), 't' => time()];
+  $pdo->prepare("UPDATE orders SET courier=?, status=CASE WHEN status IN ('new','confirmed') THEN 'shipped' ELSE status END, updated=? WHERE id=?")->execute([json_encode($cj), $now, $r['id']]);
+  audit("sent {$r['code']} to Pathao"); out(['ok' => 1, 'courier' => $cj]);
+}
+if ($a === 'courier_status' && ($pr = find_order((string)(body()['no'] ?? ''))) && (json_decode((string)$pr['courier'], true)['by'] ?? '') === 'pathao') {
+  need('courier'); $cj = json_decode((string)$pr['courier'], true);
+  $d = pt_call('GET', 'orders/' . rawurlencode($cj['cid']) . '/info'); if (isset($d['_err'])) out(['error' => $d['_err']], 400);
+  $cs = (string)($d['data']['order_status'] ?? ''); if ($cs === '') out(['error' => 'No status yet'], 400); $l = strtolower($cs);
+  $cj['st'] = $cs; $new = in_array($l, ['delivered', 'partial delivery'], true) ? 'delivered' : (str_contains($l, 'return') ? 'returned' : $pr['status']);
+  $pdo->prepare('UPDATE orders SET courier=?, status=?, updated=? WHERE id=?')->execute([json_encode($cj), $new, $now, $pr['id']]);
+  out(['ok' => 1, 'status' => $cs]);
 }
 if ($a === 'courier_send') {
   need('courier'); $r = find_order((string)(body()['no'] ?? '')); if (!$r) out(['error' => 'Order not found'], 404);
@@ -361,7 +469,7 @@ if ($a === 'stats') {
   foreach ($pdo->query("SELECT d, COUNT(*) n FROM visits WHERE d >= '" . date('Y-m-d', time() - 95 * 86400) . "' GROUP BY d") as $r) $days[$r['d']] = (int)$r['n'];
   $live = (int)$pdo->query('SELECT COUNT(*) FROM live WHERE t > ' . (time() - 300))->fetchColumn();
   $capi = array_filter(jget('capi_log'), fn($e) => $e['t'] > time() - 30 * 86400);
-  out(['days' => $days, 'live' => $live, 'capi' => ['events' => count($capi), 'ok' => count(array_filter($capi, fn($e) => $e['code'] === 200))], 'audit' => array_slice(array_reverse(jget('admin_log')), 0, 30)]);
+  out(['days' => $days, 'live' => $live, 'capi' => ['events' => count($capi), 'ok' => count(array_filter($capi, fn($e) => $e['code'] === 200)), 'last' => ($cl = jget('capi_log')) ? end($cl) : null], 'audit' => array_slice(array_reverse(jget('admin_log')), 0, 30)]);
 }
 
 /* ---------- customer accounts (from the shop's login) ---------- */
@@ -375,8 +483,8 @@ if ($a === 'account_op') {
 }
 
 /* ---------- keys (never sent back in full) ---------- */
-const SECRET_KEYS = ['capi_token', 'capi_test', 'sf_key', 'sf_secret', 'sf_base', 'sms_url', 'sms_admin', 'sms_on_order', 'sms_on_status', 'gemini_key'];
-const SECRET_HIDDEN = ['capi_token', 'sf_secret', 'gemini_key', 'sms_url'];
+const SECRET_KEYS = ['capi_token', 'capi_test', 'sf_key', 'sf_secret', 'sf_base', 'sms_url', 'sms_admin', 'sms_on_order', 'sms_on_status', 'gemini_key', 'pt_client_id', 'pt_client_secret', 'pt_user', 'pt_pass', 'pt_store', 'pt_test'];
+const SECRET_HIDDEN = ['capi_token', 'sf_secret', 'gemini_key', 'sms_url', 'pt_client_secret', 'pt_pass'];
 if ($a === 'secrets_get') {
   need('settings'); $s = jget('secrets'); $s['gemini_key'] = S('gemini_key'); $o = [];
   foreach (SECRET_KEYS as $k) $o[$k] = in_array($k, SECRET_HIDDEN, true) ? (empty($s[$k]) ? '' : '__set__') : ($s[$k] ?? '');

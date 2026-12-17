@@ -6,6 +6,7 @@ const tk = n => "৳" + Math.round(Number(n) || 0).toLocaleString("en-IN");
 const dt = t => new Date(t * 1000).toLocaleString("en-GB", { day: "2-digit", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit" });
 const day = t => new Date(t * 1000).toISOString().slice(0, 10);
 const I = {
+  pin: '<path d="M12 21s-7-6.2-7-11a7 7 0 0 1 14 0c0 4.8-7 11-7 11z"/><circle cx="12" cy="10" r="2.5"/>',
   dash: '<rect x="3" y="3" width="7" height="9" rx="2"/><rect x="14" y="3" width="7" height="5" rx="2"/><rect x="14" y="12" width="7" height="9" rx="2"/><rect x="3" y="16" width="7" height="5" rx="2"/>',
   box: '<path d="M21 8 12 3 3 8v8l9 5 9-5z"/><path d="m3 8 9 5 9-5M12 13v8"/>', layers: '<path d="m12 3 9 5-9 5-9-5z"/><path d="m3 13 9 5 9-5"/>', book: '<path d="M4 5a2 2 0 0 1 2-2h6v18H6a2 2 0 0 1-2-2zM12 3h6a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2h-6"/>',
   stock: '<path d="M3 21V9l9-6 9 6v12"/><path d="M7 21v-8h10v8M7 17h10"/>', cart: '<path d="M3 4h2l2.4 11.2a2 2 0 0 0 2 1.6h7.7a2 2 0 0 0 2-1.5L21 8H6"/><circle cx="10" cy="20" r="1.3"/><circle cx="17" cy="20" r="1.3"/>',
@@ -99,6 +100,11 @@ const Mock = {
     if (a === "pass") return { ok: 1 };
     if (a === "pull") return { ok: 1, new: 0, have: 0, fail: 0 };
     if (a === "ai") return { error: "nokey" };
+    if (a === "coupons") return { data: this.get("coupons", []) };
+    if (a === "coupon_save") { const cs = this.get("coupons", []); const code = String(b.code || "").toUpperCase().replace(/[^A-Z0-9_-]/g, ""); if (code.length < 3) return { error: "Coupon code: 3+ letters or numbers." }; let c = cs.find(x => x.id === b.id); if (!c) { c = { id: Date.now(), used: 0 }; cs.unshift(c) } Object.assign(c, { code, type: b.type, value: b.value, min: b.min, max: b.max, uses: b.uses, exp: b.exp, on: b.on }); this.set("coupons", cs); return { ok: 1 } }
+    if (a === "coupon_del") { this.set("coupons", this.get("coupons", []).filter(x => x.id !== b.id)); return { ok: 1 } }
+    if (a === "order_edit") { const os = this.get("orders", []); const o = os.find(o => o.no === b.no); if (!o) return { error: "Not found" }; const P = allProducts(); o.items = b.items.map(i => { const x = P.find(p => p.id === i.id) || {}; return { id: i.id, n: i.n, q: i.q, p: i.p, i: x.i || "", s: x.slug || "", sz: i.size, cl: i.color, v: [i.size ? "Size " + i.size : "", i.color].filter(Boolean).join(" · ") } }); o.sub = o.items.reduce((s, i) => s + i.q * i.p, 0); o.ship = b.ship; o.disc = b.disc; o.total = o.sub + o.ship - o.disc; Object.assign(o, { name: b.name, phone: b.phone, address: b.address, area: b.area }); this.set("orders", os); return { ok: 1, total: o.total } }
+    if (a === "pt_test" || a === "px_test") return { ok: 1, msg: "Demo: works on the real site." };
     if (a === "logout") { localStorage.removeItem("pvd_orders"); return { ok: 1 } }
     return { error: "Not available in demo" };
   }
@@ -130,7 +136,7 @@ const NAV = [
   ["inventory", "Inventory & Stock", "stock", "inventory"], ["orders", "Orders", "cart", "orders"], ["courier", "Courier Hub", "truck", "courier"], ["customers", "Customers", "users", "customers"],
   ["reviews", "Customer Reviews", "star", "reviews"], ["banners", "Hero Banners", "image", "banners"], ["cms", "Homepage CMS", "cms", "cms"], ["reports", "Reports & Analytics", "chart", "reports"], ["admins", "Admin & Roles", "shield", "users"]
 ];
-const SETTINGS = [["store", "General Store", "store"], ["delivery", "Delivery & Shipping", "truck"], ["payment", "Payment Settings", "pay"], ["courier", "Courier Automation", "box"], ["sms", "SMS Notifications", "sms"], ["pixel", "Meta Pixel & CAPI", "target"], ["seo", "Google SEO Meta", "globe"], ["security", "Password & Security", "lock"]];
+const SETTINGS = [["store", "General Store", "store"], ["delivery", "Delivery & Shipping", "truck"], ["payment", "Payment Settings", "pay"], ["courier", "Courier Automation", "box"], ["coupons", "Coupons", "star"], ["sms", "SMS Notifications", "sms"], ["pixel", "Meta Pixel & CAPI", "target"], ["seo", "Google SEO Meta", "globe"], ["security", "Password & Security", "lock"]];
 function drawNav() {
   const pend = (DB.orders || []).filter(o => o.status === "pending").length;
   const route = location.hash.slice(1) || "dashboard";
@@ -256,15 +262,26 @@ function dayRow(list, k, cols) {
 function orderTable(list, opts = {}) {
   if (!list.length) return '<div class="empty">No orders here yet.</div>';
   list = [...list].sort((a, b) => b.t - a.t);
-  return `<div class="tw"><table class="tbl"><thead><tr>${opts.sel ? "<th></th>" : ""}<th>Order no</th><th>Customer</th><th>Delivery address</th><th>Amount & payment</th><th>Status</th><th>Order date</th><th>Action</th></tr></thead><tbody>${list.map((o, k) => dayRow(list, k, opts.sel ? 8 : 7) + `<tr>
-   ${opts.sel ? `<td><input type="checkbox" class="osel" value="${esc(o.no)}" style="width:16px;height:16px"></td>` : ""}
-   <td><a class="on-no" href="#orders/${esc(o.no)}" style="text-decoration:none">${esc(o.no)}</a>${o.src && o.src !== "website" ? `<br><span class="tag">${esc(o.src)}</span>` : ""}</td>
-   <td><b>${esc(o.name)}</b><br><span class="mu sm">${ic("phone", "width:12px;height:12px")} ${esc(o.phone)}</span></td>
-   <td style="max-width:260px">${esc(o.address)}<br><span class="mu sm">${o.area === "out" ? "Outside Dhaka" : "Inside Dhaka"}</span></td>
-   <td><b>${tk(o.total)}</b><br><span class="sm" style="color:var(--gr)">${o.pay === "cod" ? "Cash on delivery" : esc(o.pay)}${o.paid ? " · Paid" : ""}</span></td>
-   <td>${statusPill(o.status)}${o.courier ? `<br><span class="tag v">${esc(o.courier.code || "Courier")}</span>` : ""}</td>
-   <td class="mu sm">${dt(o.t)}</td>
-   <td><div class="acts"><button title="View" onclick="viewOrder('${esc(o.no)}')">${ic("eye")}</button><button title="Print invoice" onclick="invoice('${esc(o.no)}')">${ic("print")}</button></div></td></tr>`).join("")}</tbody></table></div>`;
+  const bn = typeof PV_LANG === "undefined" || PV_LANG === "bn";
+  const T = (en, b) => bn ? b : en;
+  const d = t => new Date(t * 1000), dd = t => d(t).toLocaleDateString("en-GB", { timeZone: "Asia/Dhaka", day: "2-digit", month: "short", year: "numeric" }), tt = t => d(t).toLocaleTimeString("en-US", { timeZone: "Asia/Dhaka", hour: "2-digit", minute: "2-digit" });
+  const payB = o => { const p = (o.pay || "cod").toLowerCase(); return `<span class="ob-pay ${p === "cod" ? "cod" : "mfs"}">${ic(p === "cod" ? "coins" : "pay")} ${p === "cod" ? "COD" : esc(o.pay)}</span>${o.paid ? `<span class="ob-paid">${ic("check")} ${T("Paid", "পেমেন্ট পেয়েছি")}</span>` : ""}` };
+  const ph = o => { const it = o.items || [], f = it.find(i => i.i) || it[0] || {}, more = it.length - 1; return `<button class="ot-ph" onclick="viewOrder('${esc(o.no)}')" title="${esc(f.n || "")}">${f.i ? `<img src="${esc(imgSrc(f.i))}" alt="" loading="lazy">` : ic("box")}${more > 0 ? `<b>+${more}</b>` : ""}</button>` };
+  const canC = o => can("courier") && !o.courier && !["cancelled", "delivered", "returned"].includes(o.status);
+  return `<div class="tw"><table class="tbl otbl"><thead><tr>${opts.sel ? "<th></th>" : ""}<th>Order no</th><th>Photo</th><th>Customer</th><th>Phone</th><th>Amount & payment</th><th>Order date</th><th>Status</th><th>Action</th></tr></thead><tbody>${list.map((o, k) => dayRow(list, k, opts.sel ? 9 : 8) + `<tr class="orow">
+   ${opts.sel ? `<td class="ot-sel"><input type="checkbox" class="osel" value="${esc(o.no)}"></td>` : ""}
+   <td class="ot-no"><a class="on-no" href="#orders/${esc(o.no)}">${esc(o.no)}</a>${o.src && o.src !== "website" ? `<span class="tag">${esc(o.src)}</span>` : ""}</td>
+   <td class="ot-phc">${ph(o)}</td>
+   <td class="ot-cu"><b>${esc(o.name)}</b><span class="ot-ad">${ic("pin")}<span>${esc(o.address)}</span></span><span class="ot-area">${o.area === "out" ? T("Outside Dhaka", "ঢাকার বাইরে") : T("Inside Dhaka", "ঢাকার ভেতরে")}</span></td>
+   <td class="ot-ph2"><b class="notr">${esc(o.phone)}</b><span class="ot-cc"><a class="wa" target="_blank" rel="noopener" href="https://wa.me/88${esc(o.phone)}">${ic("wa")} Chat</a><a class="cl" href="tel:${esc(o.phone)}">${ic("phone")} Call</a></span></td>
+   <td class="ot-am"><b>${tk(o.total)}</b>${o.disc ? `<small class="ot-dc">−${tk(o.disc)} ${esc(o.coupon || "")}</small>` : ""}<span class="ot-pb">${payB(o)}</span></td>
+   <td class="ot-dt"><span>${ic("clock")} ${dd(o.t)}</span><small>${tt(o.t)}</small></td>
+   <td class="ot-st">${statusPill(o.status)}<select class="ost-q" onchange="quickStatus('${esc(o.no)}',this)" aria-label="Status">${Object.keys(STATUS).map(s => `<option value="${s}" ${s === o.status ? "selected" : ""}>${STATUS[s]}</option>`).join("")}</select>${o.courier ? `<span class="tag v">${esc(o.courier.code || "Courier")}</span>` : ""}</td>
+   <td class="ot-ac"><div class="acts"><button title="View" onclick="viewOrder('${esc(o.no)}')">${ic("eye")}</button><button class="oe" title="Edit order" onclick="editOrder('${esc(o.no)}')">${ic("edit")}</button>${canC(o) ? `<button class="sf" title="Send to courier" onclick="sendCourier('${esc(o.no)}',this)">${ic("truck")}</button>` : (o.courier ? `<button class="sf done" title="Sent to courier" disabled>${ic("check")}</button>` : "")}<button title="Print invoice" onclick="invoice('${esc(o.no)}')">${ic("print")}</button></div></td></tr>`).join("")}</tbody></table></div>`;
+}
+async function quickStatus(no, sel) {
+  sel.disabled = true; const j = await api("order_update", { no, status: sel.value }); sel.disabled = false;
+  if (j.error) return toast(j.error); toast("Order updated ✓"); await load("orders", true); bell(); route();
 }
 async function Orders(V, no) {
   title("Orders"); const O = await load("orders", true); let f = sessionStorage.getItem("of") || "all", q = "";
@@ -283,14 +300,15 @@ function viewOrder(no) {
   const site = DB.site || {};
   modal(`<div class="mh"><h3>Order ${esc(o.no)} ${statusPill(o.status)}</h3><button class="ic" onclick="closeModal()">✕</button></div><div class="mb">
    <div class="grid g2" style="gap:18px"><div class="kv"><span>Customer</span><b>${esc(o.name)}</b><span>Phone</span><span style="color:var(--ink)">${esc(o.phone)} · <a href="tel:${esc(o.phone)}">Call</a> · <a target="_blank" rel="noopener" href="https://wa.me/88${esc(o.phone)}">WhatsApp</a></span><span>Address</span><span style="color:var(--ink)">${esc(o.address)} (${o.area === "out" ? "Outside Dhaka" : "Inside Dhaka"})</span><span>Note</span><span style="color:var(--ink)">${esc(o.note || "—")}</span></div>
-   <div class="kv"><span>Date</span><span style="color:var(--ink)">${dt(o.t)}</span><span>Payment</span><span style="color:var(--ink)">${o.pay === "cod" ? "Cash on delivery" : esc(o.pay)}${o.trx ? " · TrxID " + esc(o.trx) : ""}</span><span>Source</span><span style="color:var(--ink)">${esc(o.src || "website")}</span>${o.courier ? `<span>Courier</span><span style="color:var(--ink)">Steadfast · ${esc(o.courier.code)} · ${esc(o.courier.st)}</span>` : ""}</div></div>
-   <table class="tbl" style="margin:16px 0;border:1px solid var(--line);border-radius:12px"><thead><tr><th>Product</th><th>Qty</th><th>Price</th><th>Total</th></tr></thead><tbody>${o.items.map(i => `<tr><td><div class="oit">${i.i ? `<a href="${esc(imgSrc(i.i))}" target="_blank" rel="noopener" class="oit-ph"><img src="${esc(imgSrc(i.i))}" alt="" loading="lazy"></a>` : `<span class="oit-ph oit-no">${ic("box")}</span>`}<span>${esc(i.n)}${i.v ? ` <span class="tag">${esc(i.v)}</span>` : ""}</span></div></td><td>${i.q}</td><td>${tk(i.p)}</td><td>${tk(i.q * i.p)}</td></tr>`).join("")}
-   <tr><td colspan="3" style="text-align:right">Subtotal</td><td>${tk(o.sub)}</td></tr><tr><td colspan="3" style="text-align:right">Delivery</td><td>${tk(o.ship)}</td></tr><tr><td colspan="3" style="text-align:right"><b>Total</b></td><td><b>${tk(o.total)}</b></td></tr></tbody></table>
+   <div class="kv"><span>Date</span><span style="color:var(--ink)">${dt(o.t)}</span><span>Payment</span><span style="color:var(--ink)">${o.pay === "cod" ? "Cash on delivery" : esc(o.pay)}${o.trx ? " · TrxID " + esc(o.trx) : ""}</span><span>Source</span><span style="color:var(--ink)">${esc(o.src || "website")}</span>${o.courier ? `<span>Courier</span><span style="color:var(--ink)">${o.courier.by === "pathao" ? "Pathao" : "Steadfast"} · ${esc(o.courier.code)} · ${esc(o.courier.st)}</span>` : ""}</div></div>
+   <table class="tbl" style="margin:16px 0;border:1px solid var(--line);border-radius:12px"><thead><tr><th>Product</th><th>Qty</th><th>Price</th><th>Total</th></tr></thead><tbody>${o.items.map(i => `<tr><td><div class="oit"><span class="oit-c">${i.i ? `<span class="oit-ph"><img src="${esc(imgSrc(i.i))}" alt="" loading="lazy"></span>` : `<span class="oit-ph oit-no">${ic("box")}</span>`}${i.s ? `<a class="oit-lk" href="../p/${encodeURIComponent(i.s)}" target="_blank" rel="noopener">${typeof PV_LANG !== "undefined" && PV_LANG === "en" ? "View product" : "প্রোডাক্ট দেখুন"}</a>` : ""}</span><span>${esc(i.n)}${i.v ? ` <span class="tag">${esc(i.v)}</span>` : ""}</span></div></td><td>${i.q}</td><td>${tk(i.p)}</td><td>${tk(i.q * i.p)}</td></tr>`).join("")}
+   <tr><td colspan="3" style="text-align:right">Subtotal</td><td>${tk(o.sub)}</td></tr><tr><td colspan="3" style="text-align:right">Delivery</td><td>${tk(o.ship)}</td></tr>${o.disc ? `<tr><td colspan="3" style="text-align:right">Discount${o.coupon ? " (" + esc(o.coupon) + ")" : ""}</td><td>−${tk(o.disc)}</td></tr>` : ""}<tr><td colspan="3" style="text-align:right"><b>Total</b></td><td><b>${tk(o.total)}</b></td></tr></tbody></table>
    <div class="row r3"><div class="fld"><label>Order status</label><select id="ost">${Object.keys(STATUS).map(s => `<option value="${s}" ${s === o.status ? "selected" : ""}>${STATUS[s]}</option>`).join("")}</select></div>
    <div class="fld"><label>Payment received</label><div style="padding-top:6px">${sw("paid", o.paid, 'id="opaid"')}</div></div><div class="fld"><label>Internal note</label><input id="onote" value="${esc(o.admin_note || "")}" placeholder="Only admins see this"></div></div>
    ${(o.hist || []).length ? `<p class="mu sm" style="margin:12px 0 0">History: ${o.hist.map(h => `${STATUS[h.s]} by ${esc(h.u)} (${dt(h.t)})`).join(" → ")}</p>` : ""}
   </div><div class="mf">${can("settings") ? `<button class="btn rd" onclick="delOrder('${esc(o.no)}')">${ic("trash")} Delete</button>` : ""}<span style="flex:1"></span>
-   ${can("courier") && !o.courier && !["cancelled", "delivered"].includes(o.status) ? `<button class="btn w" onclick="sendCourier('${esc(o.no)}',this)">${ic("truck")} Send to Steadfast</button>` : ""}
+   <button class="btn w" onclick="editOrder('${esc(o.no)}')">${ic("edit")} Edit order</button>
+   ${can("courier") && !o.courier && !["cancelled", "delivered"].includes(o.status) ? `<button class="btn w" onclick="sendCourier('${esc(o.no)}',this,'steadfast')">${ic("truck")} Send to Steadfast</button><button class="btn w" onclick="sendCourier('${esc(o.no)}',this,'pathao')">${ic("truck")} Send to Pathao</button>` : ""}
    <button class="btn w" onclick="invoice('${esc(o.no)}')">${ic("print")} Invoice</button><button class="btn" onclick="saveOrder('${esc(o.no)}')">Save changes</button></div>`, true);
 }
 async function saveOrder(no) {
@@ -298,7 +316,48 @@ async function saveOrder(no) {
   if (j.error) return toast(j.error); toast("Order updated ✓"); closeModal(); await load("orders", true); bell(); route();
 }
 async function delOrder(no) { if (!confirm("Delete order " + no + "? This cannot be undone.")) return; const j = await api("order_del", { no }); if (j.error) return toast(j.error); closeModal(); await load("orders", true); route() }
-async function sendCourier(no, b) { if (b) b.disabled = true; const j = await api("courier_send", { no }); if (b) b.disabled = false; if (j.error) return toast(j.error); toast("Sent to Steadfast ✓ Tracking: " + (j.courier.tracking_code || j.courier.code || "")); closeModal(); await load("orders", true); route() }
+async function sendCourier(no, b, by) { by = by || ((DB.site || {}).courier || {}).def || "steadfast"; if (b) b.disabled = true; const j = await api("courier_send", { no, by }); if (b) b.disabled = false; if (j.error) return toast(j.error); toast((by === "pathao" ? "Sent to Pathao ✓ " : "Sent to Steadfast ✓ ") + "Tracking: " + (j.courier.tracking_code || j.courier.code || "")); closeModal(); await load("orders", true); route() }
+/* v2.8.1 (from Mithu Vhai): edit an order */
+function editOrder(no) {
+  const o = (DB.orders || []).find(o => o.no === no); if (!o) return toast("Order not found");
+  const P = allProducts().filter(x => !x.off); window._eoP = P; const d = (DB.site || {}).delivery || {};
+  window._eo = { no, items: o.items.map(i => ({ id: i.id, n: i.n, q: i.q, p: i.p, size: i.sz || "", color: i.cl || "", i: i.i })) };
+  modal(`<div class="mh"><h3>Edit order ${esc(o.no)}</h3><button class="ic" onclick="closeModal()">✕</button></div><form class="mb form" id="eof" onsubmit="return false">
+   <div class="row r2"><div class="fld"><label>Customer name *</label><input name="name" value="${esc(o.name)}"></div><div class="fld"><label>Phone *</label><input name="phone" value="${esc(o.phone)}"></div></div>
+   <div class="row r31"><div class="fld"><label>Address</label><input name="address" value="${esc(o.address)}"></div><div class="fld"><label>Area</label><select name="area"><option value="in" ${o.area !== "out" ? "selected" : ""}>Inside Dhaka</option><option value="out" ${o.area === "out" ? "selected" : ""}>Outside Dhaka</option></select></div></div>
+   <div class="fld"><label>Products <i>(quantity 0 = remove)</i></label><div id="eoi" class="eoi"></div>
+    <div class="filters"><select id="eoadd" style="flex:1;min-width:0"><option value="">+ Add a product…</option>${P.map(x => `<option value="${esc(x.id)}">${esc(x.n)} — ${tk(x.p)}</option>`).join("")}</select></div></div>
+   <div class="row r3"><div class="fld"><label>Delivery charge (৳)</label><input name="ship" type="number" min="0" value="${o.ship}"></div><div class="fld"><label>Discount (৳)</label><input name="disc" type="number" min="0" value="${o.disc || 0}"></div><div class="fld"><label>New total</label><div class="eo-tot" id="eotot"></div></div></div>
+   <label class="chk1"><input type="checkbox" name="stock" checked> Update stock too (put back removed pairs, take added pairs)</label>
+  </form><div class="mf"><button class="btn w" onclick="viewOrder('${esc(o.no)}')">Cancel</button><span style="flex:1"></span><button class="btn" onclick="saveEditOrder(this)">${ic("check")} Save order</button></div>`, true);
+  const F = $("#eof");
+  const sizesOf = id => { const f = findProd(id); return f && f.x.sz ? f.x.sz.split(",").map(z => z.trim()).filter(Boolean) : [] };
+  const colsOf = id => { const f = findProd(id); return f && f.x.cl ? f.x.cl.split(",").map(z => z.trim()).filter(Boolean) : [] };
+  const tot = () => { const sub = _eo.items.reduce((a, i) => a + (+i.q || 0) * (+i.p || 0), 0); const t = sub + (+F.ship.value || 0) - (+F.disc.value || 0); $("#eotot").innerHTML = `${tk(sub)} + ${tk(+F.ship.value || 0)}${+F.disc.value ? " − " + tk(+F.disc.value) : ""} = <b>${tk(Math.max(0, t))}</b>` };
+  const draw = () => {
+    $("#eoi").innerHTML = _eo.items.map((i, k) => { const sz = sizesOf(i.id), cl = colsOf(i.id); return `<div class="eo-r${+i.q ? "" : " gone"}">${i.i ? `<img src="${esc(imgSrc(i.i))}" alt="">` : `<span class="eo-ni">${ic("box")}</span>`}<div class="eo-n"><b>${esc(i.n)}</b>
+      <div class="eo-f">${sz.length ? `<select data-k="${k}" data-f="size"><option value="">Size</option>${sz.map(z => `<option ${z === i.size ? "selected" : ""}>${esc(z)}</option>`).join("")}</select>` : `<input data-k="${k}" data-f="size" value="${esc(i.size)}" placeholder="Size">`}
+      ${cl.length ? `<select data-k="${k}" data-f="color"><option value="">Colour</option>${cl.map(z => `<option ${z === i.color ? "selected" : ""}>${esc(z)}</option>`).join("")}</select>` : ""}
+      <label>Qty<input type="number" min="0" max="99" data-k="${k}" data-f="q" value="${i.q}"></label><label>Price ৳<input type="number" min="0" data-k="${k}" data-f="p" value="${i.p}"></label></div></div>
+      <button type="button" class="ic" title="Remove" onclick="_eo.items[${k}].q=0;_eoDraw()">${ic("trash")}</button></div>` }).join("");
+    tot();
+  };
+  window._eoDraw = draw;
+  $("#eoi").addEventListener("input", e => { const el = e.target, k = el.dataset.k; if (k == null) return; const f = el.dataset.f; _eo.items[k][f] = f === "q" || f === "p" ? +el.value || 0 : el.value; if (f === "q") el.closest(".eo-r").classList.toggle("gone", !(+el.value)); tot() });
+  $("#eoi").addEventListener("change", e => { const el = e.target, k = el.dataset.k; if (k != null) _eo.items[k][el.dataset.f] = el.dataset.f === "q" || el.dataset.f === "p" ? +el.value || 0 : el.value });
+  $("#eoadd").onchange = e => { const x = P.find(p => p.id === e.target.value); e.target.value = ""; if (!x) return; _eo.items.push({ id: x.id, n: x.n, q: 1, p: x.p || 0, size: "", color: "", i: x.i || "" }); draw() };
+  F.ship.oninput = tot; F.disc.oninput = tot;
+  F.area.onchange = e => { F.ship.value = e.target.value === "out" ? (d.outside ?? 135) : (d.inside ?? 75); tot() };
+  draw();
+}
+async function saveEditOrder(b) {
+  const F = $("#eof"), items = _eo.items.filter(i => +i.q > 0);
+  if (!items.length) return toast("Keep at least one product");
+  b.disabled = true;
+  const j = await api("order_edit", { no: _eo.no, name: F.elements.namedItem("name").value, phone: F.elements.namedItem("phone").value, address: F.address.value, area: F.area.value, ship: +F.ship.value || 0, disc: +F.disc.value || 0, stock: F.stock.checked, items: items.map(i => ({ id: i.id, n: i.n, q: +i.q, p: +i.p, size: i.size, color: i.color })) });
+  b.disabled = false; if (j.error) return toast(j.error);
+  toast("Order saved ✓"); await load("orders", true); await load("products", true); bell(); viewOrder(_eo.no); route();
+}
 function invoice(no) {
   const o = (DB.orders || []).find(o => o.no === no); if (!o) return; const s = (DB.site || {}).store || {};
   const w = window.open("", "_blank"); if (!w) return toast("Allow pop-ups to print the invoice");
@@ -306,7 +365,7 @@ function invoice(no) {
    <div class="h"><div style="display:flex;gap:12px;align-items:center"><img src="${location.origin + location.pathname.replace(/admin\/.*$/, "")}assets/img/favicon-192.png" alt="" style="border-radius:12px"><div><h1>${esc(s.name || "JUTAR BAZAR BD")}</h1><div>${esc(s.tagline || "")}</div><div>${esc(s.phone || "")} ${s.email ? "· " + esc(s.email) : ""}</div><div>${esc(s.address || "")}</div></div></div><div class="r"><div class="t">INVOICE</div><div>${esc(o.no)}</div><div>${dt(o.t)}</div></div></div>
    <div class="g"><div><b>Bill to</b><br>${esc(o.name)}<br>${esc(o.phone)}<br>${esc(o.address)}</div><div class="r"><b>Payment</b><br>${o.pay === "cod" ? "Cash on delivery" : esc(o.pay)}${o.paid ? " (Paid)" : ""}<br><b>Status</b><br>${STATUS[o.status]}</div></div>
    <table><thead><tr><th>#</th><th>Product</th><th>Qty</th><th class="r">Price</th><th class="r">Total</th></tr></thead><tbody>${o.items.map((i, k) => `<tr><td>${k + 1}</td><td><div style="display:flex;align-items:center;gap:10px">${i.i ? `<img src="${esc(new URL(imgSrc(i.i), location.href).href)}" alt="" style="width:54px;height:54px;object-fit:cover;border-radius:8px;border:1px solid #ddd">` : ""}<span>${esc(i.n)}${i.v ? " (" + esc(i.v) + ")" : ""}</span></div></td><td>${i.q}</td><td class="r">${tk(i.p)}</td><td class="r">${tk(i.p * i.q)}</td></tr>`).join("")}</tbody></table>
-   <table style="width:300px;margin-left:auto"><tr><td>Subtotal</td><td class="r">${tk(o.sub)}</td></tr><tr><td>Delivery</td><td class="r">${tk(o.ship)}</td></tr><tr><td class="t">Total</td><td class="r t">${tk(o.total)}</td></tr></table>
+   <table style="width:300px;margin-left:auto"><tr><td>Subtotal</td><td class="r">${tk(o.sub)}</td></tr><tr><td>Delivery</td><td class="r">${tk(o.ship)}</td></tr>${o.disc ? `<tr><td>Discount${o.coupon ? " (" + esc(o.coupon) + ")" : ""}</td><td class="r">−${tk(o.disc)}</td></tr>` : ""}<tr><td class="t">Total</td><td class="r t">${tk(o.total)}</td></tr></table>
    <div class="foot">Thank you for shopping with ${esc(s.name || "JUTAR BAZAR BD")}! ${esc(s.tagline || "")}</div><script>onload=()=>setTimeout(()=>print(),300)<\/script></body></html>`);
   w.document.close();
 }
@@ -333,14 +392,14 @@ async function saveNewOrder() {
 async function Courier(V) {
   title("Courier Hub"); const O = await load("orders", true);
   const ready = O.filter(o => !o.courier && ["pending", "processing"].includes(o.status)), sent = O.filter(o => o.courier);
-  V.innerHTML = head("Courier Hub (Steadfast)", "Send orders to the courier in one click and follow their delivery status", `<button class="btn w" onclick="sfBal(this)">${ic("coins")} Check balance</button><a class="btn dk" href="#settings/courier">${ic("gear")} Courier settings</a>`) +
+  V.innerHTML = head("Courier Hub (Steadfast + Pathao)", "Send orders to the courier in one click and follow their delivery status", `<button class="btn w" onclick="sfBal(this)">${ic("coins")} Check balance</button><a class="btn dk" href="#settings/courier">${ic("gear")} Courier settings</a>`) +
     `<div class="grid g3" style="margin-bottom:16px">${statCard("box", "#fff6e0", "#f59e0b", ready.length, "Ready to send", "Pending + processing", "#7c3aed")}${statCard("truck", "#e9f0ff", "#2563eb", sent.filter(o => o.status === "shipped").length, "On the way", "Sent to courier", "#2563eb")}${statCard("check", "#e8f8ee", "#16a34a", sent.filter(o => o.status === "delivered").length, "Delivered by courier", "", "#16a34a")}</div>
-    <div class="card" style="margin-bottom:16px"><div class="card-h"><div><h3>Ready to send</h3><p>Tick orders and send them to Steadfast together</p></div><button class="btn" onclick="bulkSend(this)">${ic("send")} Send selected</button></div>${orderTable(ready, { sel: 1 })}</div>
-    <div class="card"><div class="card-h"><div><h3>Sent to courier</h3><p>Tracking codes and live status</p></div></div>${sent.length ? `<div class="tw"><table class="tbl"><thead><tr><th>Order</th><th>Customer</th><th>COD</th><th>Tracking</th><th>Courier status</th><th>Sent</th><th></th></tr></thead><tbody>${sent.map(o => `<tr><td class="on-no">${esc(o.no)}</td><td>${esc(o.name)}<br><span class="mu sm">${esc(o.phone)}</span></td><td>${tk(o.paid ? 0 : o.total)}</td><td><span class="tag v">${esc(o.courier.code)}</span></td><td>${esc(o.courier.st)}</td><td class="mu sm">${dt(o.courier.t)}</td><td><button class="btn w s" onclick="sfStatus('${esc(o.no)}',this)">${ic("refresh")} Update</button></td></tr>`).join("")}</tbody></table></div>` : '<div class="empty">Nothing sent yet.</div>'}</div>`;
+    <div class="card" style="margin-bottom:16px"><div class="card-h"><div><h3>Ready to send</h3><p>Tick orders, choose Steadfast or Pathao, and send them together</p></div><div class="filters"><select id="cby" aria-label="Courier"><option value="steadfast">Steadfast</option><option value="pathao" ${((DB.site || {}).courier || {}).def === "pathao" ? "selected" : ""}>Pathao</option></select><button class="btn" onclick="bulkSend(this)">${ic("send")} Send selected</button></div></div>${orderTable(ready, { sel: 1 })}</div>
+    <div class="card"><div class="card-h"><div><h3>Sent to courier</h3><p>Tracking codes and live status</p></div></div>${sent.length ? `<div class="tw"><table class="tbl"><thead><tr><th>Order</th><th>Customer</th><th>COD</th><th>Tracking</th><th>Courier status</th><th>Sent</th><th></th></tr></thead><tbody>${sent.map(o => `<tr><td class="on-no">${esc(o.no)}</td><td>${esc(o.name)}<br><span class="mu sm">${esc(o.phone)}</span></td><td>${tk(o.paid ? 0 : o.total)}</td><td><span class="tag v">${o.courier.by === "pathao" ? "Pathao" : "Steadfast"} · ${esc(o.courier.code)}</span></td><td>${esc(o.courier.st)}</td><td class="mu sm">${dt(o.courier.t)}</td><td><button class="btn w s" onclick="sfStatus('${esc(o.no)}',this)">${ic("refresh")} Update</button></td></tr>`).join("")}</tbody></table></div>` : '<div class="empty">Nothing sent yet.</div>'}</div>`;
 }
 async function sfBal(b) { b.disabled = true; const j = await api("courier_balance", {}); b.disabled = false; toast(j.error || "Steadfast balance: " + tk(j.balance)) }
 async function sfStatus(no, b) { b.disabled = true; const j = await api("courier_status", { no }); b.disabled = false; toast(j.error || "Status: " + j.status); await load("orders", true); route() }
-async function bulkSend(b) { const ids = $$(".osel:checked").map(x => x.value); if (!ids.length) return toast("Tick at least one order"); b.disabled = true; let ok = 0; for (const no of ids) { const j = await api("courier_send", { no }); if (j.error) toast(no + ": " + j.error); else ok++ } b.disabled = false; toast(ok + " orders sent ✓"); await load("orders", true); route() }
+async function bulkSend(b) { const ids = $$(".osel:checked").map(x => x.value); if (!ids.length) return toast("Tick at least one order"); b.disabled = true; let ok = 0; const by = ($("#cby") || {}).value || "steadfast"; for (const no of ids) { const j = await api("courier_send", { no, by }); if (j.error) toast(no + ": " + j.error); else ok++ } b.disabled = false; toast(ok + " orders sent ✓"); await load("orders", true); route() }
 
 /* ---------- customers ---------- */
 async function Customers(V) {

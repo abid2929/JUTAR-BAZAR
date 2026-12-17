@@ -310,15 +310,16 @@ function product(string $slug): void {
     db()->prepare('UPDATE products SET views=views+1 WHERE id=?')->execute([$p['id']]);
     $imgs = p_images($p) ?: [''];
     $sizes = list_csv($p['sizes']);
+    $ss = size_stock($p);
     $colors = list_csv($p['colors']);
     $d = discount_pct($p);
     $s = settings();
-    $rel = db()->prepare('SELECT * FROM products WHERE active=1 AND collection_id=? AND id<>? ORDER BY featured DESC, RANDOM() LIMIT 4');
+    $rel = db()->prepare('SELECT * FROM products WHERE active=1 AND collection_id=? AND id<>? ORDER BY featured DESC, RANDOM() LIMIT ' . max(0, min(24, (int)(S('rel_count') !== '' ? S('rel_count') : 4))));
     $rel->execute([$p['collection_id'], $p['id']]);
     $related = $rel->fetchAll();
     $im0 = p_first_image($p); lcp_preload('<img src="' . e($im0) . '"' . srcset_attr($im0, '(max-width:899px) 100vw, 600px', 1600) . '>');
     page_head($p['name'] . ($p['cname'] ? ' | ' . $p['cname'] : ''), p_short($p), og_url(p_first_image($p)));
-    $pdata = ['id' => (int)$p['id'], 'name' => $p['name'], 'price' => (int)$p['price'], 'img' => p_first_image($p), 'slug' => $p['slug'], 'stock' => (int)$p['stock']];
+    $pdata = ['id' => (int)$p['id'], 'name' => $p['name'], 'price' => (int)$p['price'], 'img' => p_first_image($p), 'slug' => $p['slug'], 'stock' => (int)$p['stock'], 'ss' => (object)$ss];
     ?>
 <section class="pd wrap">
   <nav class="crumbs" aria-label="Breadcrumb"><a href="<?= e(url()) ?>"><?= t('Home', 'হোম') ?></a> / <?php if ($p['cname']): ?><a href="<?= e(url('c/' . $p['cslug'])) ?>"><?= e($p['cname']) ?></a> / <?php endif; ?><span><?= e($p['name']) ?></span></nav>
@@ -347,7 +348,7 @@ function product(string $slug): void {
         <fieldset><legend><?= t('Color', 'রং') ?></legend><div class="opts"><?php foreach ($colors as $i => $c): ?><label><input type="radio" name="color" value="<?= e($c) ?>"<?= $i ? '' : ' checked' ?>><span><?= e($c) ?></span></label><?php endforeach; ?></div></fieldset>
         <?php endif; ?>
         <?php if ($sizes): ?>
-        <fieldset><legend><?= t('Select size', 'সাইজ বাছুন') ?> <a href="#sizechart" class="link" data-sizeguide><?= t('Size guide', 'সাইজ গাইড') ?></a></legend><div class="opts sizes"><?php foreach ($sizes as $z): ?><label><input type="radio" name="size" value="<?= e($z) ?>"><span><?= e(bn_num($z)) ?></span></label><?php endforeach; ?></div></fieldset>
+        <fieldset><legend><?= t('Select size', 'সাইজ বাছুন') ?> <a href="#sizechart" class="link" data-sizeguide><?= t('Size guide', 'সাইজ গাইড') ?></a></legend><div class="opts sizes"><?php foreach ($sizes as $z): $zl = $ss[$z] ?? null; ?><label<?= $zl === 0 ? ' class="so" title="' . t('Sold out', 'স্টক শেষ') . '"' : '' ?>><input type="radio" name="size" value="<?= e($z) ?>"<?= $zl === 0 ? ' disabled' : '' ?>><span><?= e(bn_num($z)) ?><?php if ($zl !== null && $zl > 0 && $zl <= 3): ?><small class="zl"><?= t($zl . ' left', bn_num($zl) . 'টি') ?></small><?php elseif ($zl === 0): ?><small class="zl"><?= t('Sold out', 'শেষ') ?></small><?php endif; ?></span></label><?php endforeach; ?></div></fieldset>
         <?php endif; ?>
         <div class="qty-row">
           <div class="qty"><button type="button" data-q="-1" aria-label="<?= t('Decrease', 'কমান') ?>"><?= icon('minus', 18) ?></button><input name="qty" type="number" value="1" min="1" max="10" aria-label="<?= t('Quantity', 'পরিমাণ') ?>"><button type="button" data-q="1" aria-label="<?= t('Increase', 'বাড়ান') ?>"><?= icon('plus', 18) ?></button></div>
@@ -432,6 +433,7 @@ function checkout_page(): void {
       </fieldset>
       <div class="trx" id="co-trx"<?= $cod ? ' hidden' : '' ?>><?php if (trim(SL('pay_note')) !== ''): ?><p class="muted"><?= e(SL('pay_note')) ?></p><?php endif; ?><label><?= t('Transaction ID (TrxID)', 'ট্রানজেকশন আইডি (TrxID)') ?> *<input name="trx" maxlength="30" autocomplete="off" placeholder="<?= t('e.g. 9HK3LM2PQ1', 'যেমন: 9HK3LM2PQ1') ?>"></label></div>
       <?php endif; ?>
+      <?php if (coupons_on()): ?><div class="cpn"><label for="co-cp"><?= t('Have a coupon code?', 'কুপন কোড আছে?') ?></label><div class="cpn-r"><input id="co-cp" name="coupon" maxlength="30" autocomplete="off" placeholder="<?= t('Coupon code', 'কুপন কোড') ?>"><button type="button" class="btn btn-ghost" id="cp-btn"><?= t('Apply', 'প্রয়োগ') ?></button></div><small id="cp-msg" role="status"></small></div><?php endif; ?>
       <p class="err" id="co-err" role="alert" hidden></p>
       <button class="btn btn-block" type="submit" id="co-btn"><?= t('Place order', 'অর্ডার কনফার্ম করুন') ?></button>
     </form>
@@ -460,6 +462,7 @@ function order_done(string $code): void {
   <div class="done-box">
     <?php foreach (json_decode($o['items'], true) ?: [] as $it): ?><div class="row"><span><?= e($it['name']) ?> <?= $it['size'] ? '(' . t('size', 'সাইজ') . ' ' . e(bn_num($it['size'])) . ')' : '' ?> × <?= bn_num($it['qty']) ?></span><b><?= money($it['price'] * $it['qty']) ?></b></div><?php endforeach; ?>
     <div class="row"><span><?= t('Delivery', 'ডেলিভারি') ?></span><b><?= money($o['delivery']) ?></b></div>
+    <?php if ((int)($o['discount'] ?? 0) > 0): ?><div class="row"><span><?= t('Coupon', 'কুপন') ?> <?= e($o['coupon'] ?? '') ?></span><b>−<?= money($o['discount']) ?></b></div><?php endif; ?>
     <div class="row total"><span><?= t('Total (cash on delivery)', 'মোট (ক্যাশ অন ডেলিভারি)') ?></span><b><?= money($o['total']) ?></b></div>
   </div>
   <?php endif; ?>
@@ -514,6 +517,12 @@ function api(string $what): void {
         foreach ($st as $p) $out[$p['id']] = ['id' => (int)$p['id'], 'name' => $p['name'], 'slug' => $p['slug'], 'price' => (int)$p['price'], 'img' => p_first_image($p), 'stock' => (int)$p['stock'], 'url' => url('p/' . $p['slug'])];
         json_out($out);
     }
+    if ($what === 'coupon') { // v2.8.1: checkout "Apply" button
+        if (!rate_ok('coupon', 30, 600)) json_out(['ok' => false, 'error' => t('Too many tries. Please wait a little.', 'অনেকবার চেষ্টা হয়েছে, একটু পরে চেষ্টা করুন।')], 429);
+        [$off, $err, $c] = coupon_check((string)($_GET['code'] ?? ''), max(0, (int)($_GET['sub'] ?? 0)));
+        if (!$c) json_out(['ok' => false, 'error' => $err ?: t('Write the coupon code.', 'কুপন কোড লিখুন।')]);
+        json_out(['ok' => true, 'code' => $c['code'], 'off' => $off, 'type' => $c['type'], 'value' => (int)$c['value'], 'max' => (int)$c['max_off'], 'min' => (int)$c['min_order']]);
+    }
     if ($what === 'order' && $_SERVER['REQUEST_METHOD'] === 'POST') {
         $in = json_decode(file_get_contents('php://input') ?: '', true) ?: [];
         if (!empty($in['website'])) json_out(['ok' => false, 'error' => 'blocked'], 400);
@@ -538,6 +547,7 @@ function api(string $what): void {
             $sizes = list_csv($p['sizes']);
             if ($sizes && !in_array($size, $sizes, true)) json_out(['ok' => false, 'error' => $p['name'] . ': ' . t('please select a size.', 'সাইজ বেছে নিন।')], 422);
             if ((int)$p['stock'] < $qty) json_out(['ok' => false, 'error' => $p['name'] . ': ' . t('not enough stock.', 'এই পরিমাণ স্টকে নেই।')], 422);
+            $zm = size_stock($p); if ($size !== '' && array_key_exists($size, $zm) && $zm[$size] < $qty) json_out(['ok' => false, 'error' => $p['name'] . ': ' . ($zm[$size] ? t('only ' . $zm[$size] . ' left in size ' . $size . '.', 'সাইজ ' . bn_num($size) . ' এ মাত্র ' . bn_num($zm[$size]) . 'টি আছে।') : t('size ' . $size . ' is sold out.', 'সাইজ ' . bn_num($size) . ' স্টকে নেই।'))], 422);
             $items[] = ['id' => (int)$p['id'], 'name' => $p['name'], 'size' => $size, 'color' => mb_substr((string)($it['color'] ?? ''), 0, 30), 'qty' => $qty, 'price' => (int)$p['price']];
             $sub += $qty * (int)$p['price'];
         }
@@ -549,35 +559,38 @@ function api(string $what): void {
         if ($pay !== 'cod' && strlen($trx) < 6) json_out(['ok' => false, 'error' => t('Please enter the Transaction ID (TrxID) of your payment.', 'পেমেন্টের ট্রানজেকশন আইডি (TrxID) লিখুন।')], 422);
         $del = (int)S($area === 'in' ? 'delivery_in' : 'delivery_out');
         if ((int)S('free_over') > 0 && $sub >= (int)S('free_over')) $del = 0;
+        [$off, $cerr, $crow] = coupon_check((string)($in['coupon'] ?? ''), $sub);
+        if ($cerr !== '') json_out(['ok' => false, 'error' => $cerr], 422);
+        $cpc = $crow ? (string)$crow['code'] : '';
         $pdo = db();
         $pdo->beginTransaction();
         try {
             $now = date('Y-m-d H:i:s');
             $cu = customer();
-            $pdo->prepare('INSERT INTO orders(name,phone,address,area,note,items,subtotal,delivery,total,status,ip,created,updated,customer_id,pay,trx,src) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)')
-                ->execute([$name, $phone, $address, $area, $note, json_encode($items, JSON_UNESCAPED_UNICODE), $sub, $del, $sub + $del, 'new', client_ip(), $now, $now, $cu['id'] ?? null, $pay, $trx, 'website']);
+            $pdo->prepare('INSERT INTO orders(name,phone,address,area,note,items,subtotal,delivery,total,status,ip,created,updated,customer_id,pay,trx,src,discount,coupon) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)')
+                ->execute([$name, $phone, $address, $area, $note, json_encode($items, JSON_UNESCAPED_UNICODE), $sub, $del, $sub + $del - $off, 'new', client_ip(), $now, $now, $cu['id'] ?? null, $pay, $trx, 'website', $off, $cpc]);
+            if ($crow) $pdo->prepare('UPDATE coupons SET used=used+1 WHERE id=?')->execute([$crow['id']]);
             if ($cu && $cu['address'] === '') $pdo->prepare('UPDATE customers SET address=?, area=? WHERE id=?')->execute([$address, $area, $cu['id']]);
             $id = (int)$pdo->lastInsertId();
             $code = 'JB-' . (1000 + $id);
             $pdo->prepare('UPDATE orders SET code=? WHERE id=?')->execute([$code, $id]);
-            $dec = $pdo->prepare('UPDATE products SET stock=MAX(0,stock-?) WHERE id=?');
-            foreach ($items as $it) $dec->execute([$it['qty'], $it['id']]);
+            items_stock($items, -1);
             $pdo->commit();
         } catch (Throwable $e) { $pdo->rollBack(); json_out(['ok' => false, 'error' => t('Could not save the order, please try again.', 'অর্ডার সেভ করা যায়নি, আবার চেষ্টা করুন।')], 500); }
         setcookie('jb_last', $code, ['expires' => time() + 86400 * 30, 'path' => base_url(), 'samesite' => 'Lax', 'httponly' => true]);
         if (S('notify_email') && function_exists('mail')) {
             $body = "নতুন অর্ডার $code\nনাম: $name\nফোন: $phone\nঠিকানা: $address\nএলাকা: " . ($area === 'in' ? 'ঢাকার ভেতরে' : 'ঢাকার বাইরে') . "\nনোট: $note\n\n";
             foreach ($items as $it) $body .= "- {$it['name']} | সাইজ {$it['size']} | {$it['color']} | x{$it['qty']} = " . ($it['qty'] * $it['price']) . "\n";
-            $body .= "\nমোট: " . ($sub + $del) . " টাকা (ডেলিভারি $del)";
+            $body .= "\nমোট: " . ($sub + $del - $off) . " টাকা (ডেলিভারি $del" . ($off ? ", কুপন $cpc -$off" : '') . ")";
             @mail(S('notify_email'), '=?UTF-8?B?' . base64_encode("নতুন অর্ডার $code") . '?=', $body, "Content-Type: text/plain; charset=UTF-8\r\nFrom: noreply@" . preg_replace('/^www\./', '', $_SERVER['HTTP_HOST'] ?? 'localhost'));
         }
         // v2.5: SMS (if set in Admin > Settings > SMS) and Meta Conversions API Purchase
         $sec = jget('secrets');
         if (!empty($sec['sms_on_order'])) {
-            jb_sms($phone, S('shop_name_en') . ": order $code received. Total " . ($sub + $del) . " Tk. We will call you soon.");
-            if (!empty($sec['sms_admin'])) jb_sms((string)$sec['sms_admin'], "New order $code: $name, " . ($sub + $del) . ' Tk');
+            jb_sms($phone, S('shop_name_en') . ": order $code received. Total " . ($sub + $del - $off) . " Tk. We will call you soon.");
+            if (!empty($sec['sms_admin'])) jb_sms((string)$sec['sms_admin'], "New order $code: $name, " . ($sub + $del - $off) . ' Tk');
         }
-        jb_capi('Purchase', ['code' => $code, 'phone' => $phone, 'total' => $sub + $del, 'items' => $items]);
+        jb_capi('Purchase', ['code' => $code, 'phone' => $phone, 'total' => $sub + $del - $off, 'items' => $items]);
         json_out(['ok' => true, 'code' => $code, 'url' => url('order/' . $code)]);
     }
     json_out(['error' => 'not found'], 404);

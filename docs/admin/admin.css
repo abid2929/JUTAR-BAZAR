@@ -221,3 +221,31 @@ body,button,input,select,textarea{font-family:Poppins,"Noto Sans Bengali","Hind 
   .ot-ac{align-self:center}
   .ot-st{overflow:visible;white-space:nowrap}
 }
+/* v2.8.1: order edit, stock by size, stock out, coupons (from Mithu Vhai) */
+.acts .oe{color:#2563eb}
+.ot-dc{display:block;font-size:11.5px;color:#15803d;font-weight:600}
+.eoi{display:grid;gap:8px}
+.eo-r{display:grid;grid-template-columns:52px 1fr auto;gap:10px;align-items:center;border:1px solid var(--line);border-radius:12px;padding:8px}
+.eo-r.gone{opacity:.45;background:#fafafa}
+.eo-r img,.eo-ni{width:52px;height:52px;border-radius:9px;object-fit:cover;background:#f4f4f5;display:grid;place-items:center}
+.eo-n b{display:block;font-size:13.5px;margin-bottom:4px}
+.eo-f{display:flex;flex-wrap:wrap;gap:6px;align-items:center}
+.eo-f select,.eo-f input{width:auto;min-width:0;padding:6px 8px;font-size:13px}
+.eo-f input[data-f=size]{width:70px}.eo-f input[data-f=q]{width:60px}.eo-f input[data-f=p]{width:86px}
+.eo-f label{display:inline-flex;align-items:center;gap:4px;font-size:12.5px;color:var(--mu);margin:0}
+.eo-tot{padding:10px 0;font-size:14px}.eo-tot b{font-size:17px;color:var(--ac)}
+.chk1{display:flex;gap:8px;align-items:center;font-size:13.5px}.chk1 input{width:16px;height:16px}
+.so-b{display:inline-flex!important;align-items:center;gap:4px;width:auto!important;padding:0 8px!important;font-size:11.5px;font-weight:600;color:#b91c1c!important;background:#fef2f2!important;border-radius:8px}
+.so-b.in{color:#15803d!important;background:#ecfdf5!important}
+.so-b svg{width:14px;height:14px}
+.ssz{display:flex;flex-wrap:wrap;gap:3px;margin-top:4px;max-width:170px}
+.ssz span{font-size:10.5px;background:#f1f5f9;border-radius:5px;padding:1px 4px;color:#334155}
+.ssz span.lo{background:#fff7ed;color:#c2410c}.ssz span.z{background:#fee2e2;color:#b91c1c;text-decoration:line-through}
+.szg{display:flex;flex-wrap:wrap;gap:6px}
+.szg label{display:grid;grid-template-columns:auto 58px;align-items:center;border:1px solid var(--line);border-radius:9px;overflow:hidden;margin:0;background:#fff}
+.szg label span{padding:0 8px;font-weight:600;font-size:13px;background:#f8fafc;height:100%;display:grid;place-items:center}
+.szg label input{border:0;border-radius:0;padding:6px;width:58px;font-size:13px;text-align:center}
+.szg label.z{border-color:#fca5a5}.szg label.z span{background:#fee2e2;color:#b91c1c}
+.szs-box{margin-top:10px;border-top:1px dashed var(--line);padding-top:10px;display:grid;gap:8px}
+.inv-a{display:flex;gap:6px;margin-top:6px;flex-wrap:wrap}
+@media(max-width:760px){.eo-r{grid-template-columns:44px 1fr auto}.eo-r img,.eo-ni{width:44px;height:44px}}
